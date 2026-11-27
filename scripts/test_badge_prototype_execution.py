@@ -12,8 +12,18 @@ from springboard_gesture_profile import selected as gesture_selected,qualify as 
 from compress_badge_rasters import compress_rasters
 ROOT=Path(__file__).resolve().parents[1];TRACE=ROOT/'tests';BOARD=ROOT/'boards/waveshare-esp32-s3-touch-amoled-1.75c'
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def verify_native_sdk(record,includes,folder,sources):
+ for name,digest in record.get('native_time_sdk',{}).get('sha256',{}).items():
+  # The owning builder installs licensing evidence beside the artifact, never
+  # as a compiler include. Both kinds of input remain independently checked.
+  if name=='LICENSE':matches=[folder/'licenses/native-time/Runtime-LICENSE.txt']
+  else:matches=[include/name for include in includes if (include/name).is_file()]
+  assert matches and matches[0].is_file() and sha(matches[0])==digest,'Changed native-time input: '+name
+  sources[str(matches[0])]=digest
+
 def main():
  p=argparse.ArgumentParser(description=__doc__)
+ p.add_argument('--home-system',type=Path,help='Exact System source for native alarm Home, separate from prototype applications')
  for n in ['runtime','watch','watch-bringup','controllers','system','system-baseline','utilities','utilities-baseline','store','output']:p.add_argument('--'+n,required=True,type=Path)
  p.add_argument('--compress-rasters',action='store_true',help='Verify and losslessly compress completed per-case PPMs');p.add_argument('--sanitize',action='store_true');p.add_argument('--foreground',action='store_true',help='Also execute returning foreground Light cases from target receipts');p.add_argument('--case',type=int,action='append',dest='cases',help='Run selected case indices for focused diagnosis');a=p.parse_args();a.output.unlink(missing_ok=True)
  roots={n:getattr(a,n.replace('-','_')).resolve() for n in ['runtime','watch','watch-bringup','controllers','system','system-baseline','utilities','utilities-baseline']}
@@ -32,8 +42,11 @@ def main():
  assert not files_enabled or a.foreground,'Files execution requires full foreground profile'
  assert {str(f.relative_to(store)):{'sha256':sha(f),'bytes':f.stat().st_size} for f in store.rglob('*') if f.is_file()}==record['store_files']
  lock=json.loads((BOARD/'prototype/sources.lock.json').read_text());base=json.loads((BOARD/'home/sources.lock.json').read_text())
+ if alarms_enabled:
+  assert a.home_system,'Native alarm qualification requires the exact Home System source role'
+  roots['home-system']=a.home_system.resolve()
  for n,r in roots.items():
-  key=n.replace('-baseline','').replace('watch-bringup','watch_bringup');expected=(base if n.endswith('-baseline') else lock)[key]['commit']
+  key=n.replace('-baseline','').replace('watch-bringup','watch_bringup').replace('-','_');expected=(base if n.endswith('-baseline') else lock)[key]['commit']
   assert subprocess.check_output(['git','-C',str(r),'rev-parse','HEAD'],text=True).strip()==expected
   assert not subprocess.check_output(['git','-C',str(r),'status','--porcelain'])
  W=roots['watch-bringup'];N=roots['runtime'];S=roots['system'];U=roots['utilities'];T=roots['controllers']
@@ -68,7 +81,7 @@ def main():
   return r
  with tempfile.TemporaryDirectory(prefix='badge-prototype-exec-') as d:
   out=Path(d);host=out/'store';shutil.copytree(store,host)
-  sdk=headers(out,S if alarms_enabled else roots['system-baseline'],U if alarms_enabled else roots['utilities-baseline'],W)
+  sdk=headers(out,roots['home-system'] if alarms_enabled else roots['system-baseline'],U if alarms_enabled else roots['utilities-baseline'],W)
   providers=stage_sdk(ROOT,N,out/'provider-sdk')
   for directory in [W/'sdk/app',W/'sdk/driver',T/'include']:
    for h in directory.glob('*.h'):
@@ -163,9 +176,7 @@ def main():
      for include in inc:
       for header in include.rglob('*'):
        if header.is_file():sources[str(header)]=sha(header)
-     for header,digest in rec.get('native_time_sdk',{}).get('sha256',{}).items():
-      matches=[include/header for include in inc if (include/header).is_file()]
-      assert matches and sha(matches[0])==digest,'Changed native-time staged header: '+header
+     verify_native_sdk(rec,inc,target/('springboard' if name=='springboard' else 'daily'),sources)
      source_app[name]=(paths,defines,inc)
     continue
    recipe=rec['compile_inputs'];paths=[Path(x) for x in recipe['sources']];defines=recipe['definitions'];inc=[Path(x) for x in recipe['include_directories']]

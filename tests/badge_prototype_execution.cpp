@@ -66,6 +66,8 @@ struct Model {
     bool lateOne=false,lateTwo=false;uint8_t savedBrightness=0;
     bool nativeFrameComplete=false,appVisible=false,freshForegroundVisible=false;
     uint8_t requestedBrightness=0;unsigned nativeNextRow=0,deferredBrightness=0;
+    unsigned enteredRows=0,enteredFrames=0,enteredDisplayOpens=0,enteredDisplayCloses=0;
+    unsigned closedNextRow=0,closedLevel=0,closedRequest=0;bool closedComplete=false,closedContent=false;
     unsigned long long (*probe)(char*,size_t)=nullptr;
     std::vector<uint16_t> savedPixels;
     std::string mode,app;unsigned visits=0,target=0;size_t peakApp=0,peakProviders=0;uint64_t entered=0;bool keySent=false;std::map<std::string,bool> captured;uint8_t pmic[256]{},qmi[256]{};unsigned motionReads=0,qmiWrites=0;
@@ -353,6 +355,8 @@ bool displayClose(){
     if(selectedForeground()){m.savedPixels=m.pixels;m.savedBrightness=m.level;}
     if(m.mode=="probe-start-retained"||m.mode=="home-shutdown-retained")return false;
     if(m.rejectCloseOnce){m.rejectCloseOnce=false;return false;}
+    m.closedNextRow=m.nativeNextRow;m.closedLevel=m.level;m.closedRequest=m.requestedBrightness;
+    m.closedComplete=m.nativeFrameComplete;m.closedContent=visibleRasterContent();
     m.display=false;m.level=m.requestedBrightness=0;m.nativeFrameComplete=false;m.nativeNextRow=0;return true;
 }
 bool bind(RiscBoot::Runtime& runtime){return cpu->bind(runtime);}
@@ -407,7 +411,9 @@ extern "C" void badge_sleep_transaction(int begin,unsigned long long token,int r
  else if(!begin){assert(token==m.nativeToken);if(result==0||result==2){m.nativeToken=0;++m.transactionResumes;}}
 }
 extern "C" void badge_app_enter(const char*n){
- m.app=n;m.entered=m.ms;m.keySent=false;m.appVisible=false;++m.visits;printf("APP_ENTER %s %u\n",n,m.visits);
+ m.app=n;m.entered=m.ms;m.keySent=false;m.appVisible=false;
+ m.enteredRows=m.rows;m.enteredFrames=m.frames;m.enteredDisplayOpens=m.displayOpens;m.enteredDisplayCloses=m.displayCloses;
+ ++m.visits;printf("APP_ENTER %s %u\n",n,m.visits);
  if(am.enabled){alarmEnter(n);return;}
  if(selectedForeground()){m.selectedTouchOpens=m.touchOpens;m.selectedTouchCloses=m.touchCloses;m.selectedSeedCalls=m.seedCalls;assert(m.seedCalls==(m.foregroundApp=="stopwatch"?0u:1u));}
  if(m.caseIndex==19){assert(m.visits<=3&&!strcmp(n,m.visits==2?"springboard":"default"));return;}
@@ -417,7 +423,16 @@ extern "C" void badge_app_enter(const char*n){
 }
 extern "C" void badge_app_exit(const char*n){
  if(am.enabled){alarmExit(n);return;}
- if(navigationTarget())assert(m.appVisible);
+ if(navigationTarget()){
+  if(!m.appVisible){
+   fprintf(stderr,"BADGE_VISIBILITY_FAILURE app=%s case=%u elapsed_ms=%llu opens=%u closes=%u rows=%u frames=%u open=%d complete=%d next_row=%u level=%u requested=%u content=%d\n",
+     n,m.caseIndex,static_cast<unsigned long long>(m.ms-m.entered),m.displayOpens-m.enteredDisplayOpens,m.displayCloses-m.enteredDisplayCloses,
+     m.rows-m.enteredRows,m.frames-m.enteredFrames,m.display,m.nativeFrameComplete,m.nativeNextRow,unsigned(m.level),unsigned(m.requestedBrightness),visibleRasterContent());
+   if(m.displayCloses>m.enteredDisplayCloses)fprintf(stderr,"BADGE_VISIBILITY_CLOSE complete=%d next_row=%u level=%u requested=%u content=%d\n",
+     m.closedComplete,m.closedNextRow,m.closedLevel,m.closedRequest,m.closedContent);
+  }
+  assert(m.appVisible);
+ }
  ++m.appExits;if(selectedForeground()){assert(m.caseIndex==17&&m.terminal);return;}
  if(!strcmp(n,"settings")){risc_realtime_snapshot_v1 snapshot{};snapshot.struct_size=sizeof(snapshot);assert(m.seedCalls==2&&RiscCpu::NativeRealtime::read(&snapshot)==0&&snapshot.validity==RISC_REALTIME_VALID&&editedSeed>=1798761600&&editedSeed<1798761660&&snapshot.epoch_seconds==editedSeed+(int64_t)((m.ms-seedMs)/1000));printf("NATIVE_SETTINGS_UI explicit_Save native_seed_calls=%u readback_utc=%lld no_RTC_grant\n",m.seedCalls,(long long)snapshot.epoch_seconds);}
  if(!strcmp(n,"file_browser")){std::string state;assert(probeState(&state)==1&&!m.kvWrites&&m.filesMode==3&&m.filesPreviewObserved&&m.filesReadOnlyObserved&&m.filesShortBackObserved&&m.filesHomeSent);printf("INSTALLED_FILES read_only_allowlist visible=%s no_mutation_or_execution\n",state.c_str());}

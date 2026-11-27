@@ -17,6 +17,7 @@ LAUNCHER_OBSERVE='int centers[19][2]={{0}};for(unsigned i=0;i<s->n&&i<19;i++){in
 QUICK_PROBE='\n#include "PortableQuickLayout.h"\nextern void badge_timecard_quick_observe(const int*,const int*);\n__attribute__((visibility("default"))) void badge_timecard_quick_probe(void){\n pqa_layout l=pqa_layout_for(&quick.ui);const pqa_state*u=&quick.ui;\n int state[24]={pqa_visible(u),pqa_capture(u),u->position_q8,u->target_q8,u->brightness,quick.brightness,u->torch,u->dnd_valid,u->dnd_enabled,u->error_flags,u->wifi_valid,u->bluetooth_valid,u->radios_valid,u->contexts_available,u->audio_available,quick.retained,l.slider_left,l.slider_right,l.slider_y[0],l.slider_y[1],(int)u->pending,(int)quick_atomic_queue_count,u->save_pending,u->save_cancelled};\n const pqa_rect r[]={l.slider_hit[0],l.slider_hit[1],l.tiles[0],l.tiles[1],l.tiles[2],l.tiles[3],l.tiles[4],l.tiles[5],l.contexts,l.handle};int rects[10][4];for(unsigned i=0;i<10;i++){rects[i][0]=r[i].x;rects[i][1]=r[i].y;rects[i][2]=r[i].w;rects[i][3]=r[i].h;}\n badge_timecard_quick_observe(state,&rects[0][0]);\n}\n'
 def main():
  p=argparse.ArgumentParser(description=__doc__)
+ p.add_argument('--home-system',type=Path,help='Exact System source for native alarm Home, separate from prototype applications')
  for n in ['runtime','watch','watch-bringup','controllers','system','system-baseline','utilities','utilities-baseline','productivity','store','output']:p.add_argument('--'+n,required=True,type=Path)
  p.add_argument('--compress-rasters',action='store_true',help='Verify and losslessly compress completed per-case PPMs');p.add_argument('--sanitize',action='store_true');p.add_argument('--foreground',action='store_true',help='Also execute returning foreground Light cases from target receipts');p.add_argument('--case',type=int,action='append',dest='cases',help='Run selected case indices for focused diagnosis');a=p.parse_args();a.output.unlink(missing_ok=True)
  roots={n:getattr(a,n.replace('-','_')).resolve() for n in ['runtime','watch','watch-bringup','controllers','system','system-baseline','utilities','utilities-baseline','productivity']}
@@ -39,8 +40,11 @@ def main():
  assert not files_enabled or a.foreground,'Files execution requires full foreground profile'
  assert {str(f.relative_to(store)):{'sha256':sha(f),'bytes':f.stat().st_size} for f in store.rglob('*') if f.is_file()}==record['store_files']
  lock=json.loads((BOARD/'prototype/sources.lock.json').read_text());base=json.loads((BOARD/'home/sources.lock.json').read_text())
+ if alarms_enabled:
+  assert a.home_system,'Native alarm qualification requires the exact Home System source role'
+  roots['home-system']=a.home_system.resolve()
  for n,r in roots.items():
-  key=n.replace('-baseline','').replace('watch-bringup','watch_bringup');expected=(base if n.endswith('-baseline') else lock)[key]['commit']
+  key=n.replace('-baseline','').replace('watch-bringup','watch_bringup').replace('-','_');expected=(base if n.endswith('-baseline') else lock)[key]['commit']
   assert subprocess.check_output(['git','-C',str(r),'rev-parse','HEAD'],text=True).strip()==expected
   assert not subprocess.check_output(['git','-C',str(r),'status','--porcelain'])
  W=roots['watch-bringup'];N=roots['runtime'];S=roots['system'];U=roots['utilities'];T=roots['controllers']
@@ -73,7 +77,7 @@ def main():
   return r
  with tempfile.TemporaryDirectory(prefix='badge-prototype-exec-') as d:
   out=Path(d);host=out/'store';shutil.copytree(store,host)
-  sdk=headers(out,S if alarms_enabled else roots['system-baseline'],U if alarms_enabled else roots['utilities-baseline'],W)
+  sdk=headers(out,roots['home-system'] if alarms_enabled else roots['system-baseline'],U if alarms_enabled else roots['utilities-baseline'],W)
   providers=stage_sdk(ROOT,N,out/'provider-sdk')
   for directory in [W/'sdk/app',W/'sdk/driver',T/'include']:
    for h in directory.glob('*.h'):

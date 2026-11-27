@@ -3,9 +3,9 @@
 import argparse,subprocess,sys,json,os,hashlib,shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-def execution_args(w,target,output,sanitize=False,foreground=False):
+def execution_args(w,target,output,sanitize=False,foreground=False,native_alarms=True):
  args=['--runtime',w/'runtime-prototype','--watch',w/'watch','--watch-bringup',w/'watch-prototype','--controllers',w/'controllers','--system',w/'system-prototype','--system-baseline',w/'system','--utilities',w/'utilities-prototype','--utilities-baseline',w/'utilities','--store',target/'store','--output',output]
- return args+(['--sanitize'] if sanitize else [])+(['--foreground'] if foreground else [])
+ return args+(['--home-system',w/'home-system'] if native_alarms else [])+(['--sanitize'] if sanitize else [])+(['--foreground'] if foreground else [])
 def copy_recovery_receipts(target,out,evidence):
  from hybrid_evidence_gate import qualify_hybrid
  from springboard_evidence_gate import qualify_springboard
@@ -87,7 +87,7 @@ def main():
   external(w/'system-prototype/scripts/test_compact_ascii_glyphs.py','--output',out/'compact-ascii-glyphs')
   for sanitizer in [None,'address','undefined']:run('test_portable_alarm_light_sleep.py','--runtime',w/'runtime-prototype','--system',w/'system-prototype',*(['--sanitize',sanitizer] if sanitizer else []))
   external(w/'system-prototype/scripts/test_foreground_alarm.py','--runtime',w/'runtime-prototype','--utilities',w/'utilities-prototype','--output',out/'foreground-alarm')
-  external(w/'watch-prototype/scripts/test_native_alarm.py','--system',w/'system-prototype','--utilities',w/'utilities-prototype','--output',out/'home-alarm','--clock-edit-authority',*(['--native-quick-actions'] if a.quick_actions else []))
+  external(w/'watch-prototype/scripts/test_native_alarm.py','--system',w/'home-system','--utilities',w/'utilities-prototype','--output',out/'home-alarm','--clock-edit-authority',*(['--native-quick-actions'] if a.quick_actions else []))
   revision=json.loads((ROOT/'boards/waveshare-esp32-s3-touch-amoled-1.75c/prototype/sources.lock.json').read_text())['system']['commit']
   for script in ['test_native_schedules_alarm.py','test_badge_native_alarm_apps.py']:
    external(w/'utilities-prototype/scripts'/script,'--runtime',w/'runtime-prototype','--system-apps',w/'system-prototype','--system-revision',revision,'--output',out/script.removesuffix('.py'),'--clock-edit-authority',*(['--foreground-alarm-sleep'] if script=='test_badge_native_alarm_apps.py' else []))
@@ -124,13 +124,13 @@ def main():
   external(w/'watch-prototype/scripts/test_native_alpha_parity.py','--baseline',w/'watch-alpha-baseline','--output',out/('alpha-parity-'+mode),*san)
  native=out/'native';target=out/'target'
  run('build_badge_native.py','--prototype','--runtime',w/'runtime-prototype','--idf',a.idf,'--cc',a.cc,'--python',sys.executable,'--output',native,*(['--quick-actions'] if a.quick_actions else []))
- run('build_badge_prototype.py','--runtime',w/'runtime-prototype','--runtime-baseline',w/'runtime','--watch',w/'watch','--watch-bringup',w/'watch-prototype','--controllers',w/'controllers','--system',w/'system-prototype','--system-baseline',w/'system','--utilities',w/'utilities-prototype','--utilities-baseline',w/'utilities','--cc',a.cc,'--output',target,*(['--foreground-idle'] if a.foreground_idle else []),*(['--include-files'] if a.include_files else []),*(['--native-daily'] if a.native_daily else []),*(['--native-alarms'] if a.native_alarms else []),*(['--native-alarm-geometry'] if a.native_alarm_geometry else []),*(['--quick-actions'] if a.quick_actions else []),*(['--native-wifi-geometry'] if a.native_wifi_geometry else []),*(['--include-timecard','--productivity',w/'productivity-prototype'] if a.include_timecard else []))
+ run('build_badge_prototype.py','--runtime',w/'runtime-prototype','--runtime-baseline',w/'runtime','--watch',w/'watch','--watch-bringup',w/'watch-prototype','--controllers',w/'controllers','--system',w/'system-prototype','--system-baseline',w/'system','--utilities',w/'utilities-prototype','--utilities-baseline',w/'utilities','--cc',a.cc,'--output',target,*(['--home-system',w/'home-system'] if a.native_alarms else []),*(['--foreground-idle'] if a.foreground_idle else []),*(['--include-files'] if a.include_files else []),*(['--native-daily'] if a.native_daily else []),*(['--native-alarms'] if a.native_alarms else []),*(['--native-alarm-geometry'] if a.native_alarm_geometry else []),*(['--quick-actions'] if a.quick_actions else []),*(['--native-wifi-geometry'] if a.native_wifi_geometry else []),*(['--include-timecard','--productivity',w/'productivity-prototype'] if a.include_timecard else []))
  for mode in ['normal','sanitized']:
   san=['--sanitize'] if mode=='sanitized' else []
   external(w/'runtime-prototype/test/run_native_appdata_sleep_guard_test.py',*san)
   run('test_badge_prototype_services.py','--runtime',w/'runtime-prototype',*san)
   run('validate_badge_home.py','--prototype','--runtime',w/'runtime-prototype','--controllers',w/'controllers','--store',target/'store','--native-elf',native/'build/riscrte_native.elf','--output',out/('admission-'+mode),*san)
-  run('test_badge_prototype_execution.py','--runtime',w/'runtime-prototype','--watch',w/'watch','--watch-bringup',w/'watch-prototype','--controllers',w/'controllers','--system',w/'system-prototype','--system-baseline',w/'system','--utilities',w/'utilities-prototype','--utilities-baseline',w/'utilities','--store',target/'store','--output',out/('execution-'+mode+'.json'),*san,*(['--foreground'] if a.foreground_idle else []))
+  run('test_badge_prototype_execution.py',*execution_args(w,target,out/('execution-'+mode+'.json'),mode=='sanitized',a.foreground_idle,a.native_alarms))
   if a.native_alarms:
    run('test_badge_hybrid_execution.py',*execution_args(w,target,out/('hybrid-short-'+mode+'.json'),mode=='sanitized',a.foreground_idle),'--short-prepare')
    run('test_badge_springboard_execution.py',*execution_args(w,target,out/('springboard-'+mode+'.json'),mode=='sanitized',a.foreground_idle))
