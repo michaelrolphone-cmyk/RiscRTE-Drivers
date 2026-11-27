@@ -363,6 +363,7 @@ and preserve logs rather than repeatedly retrying an uncertain operation.
 def package(a):
  out=a.output.resolve();require(not out.exists() or not any(out.iterdir()),'Choose an empty output')
  native,target,idf,runtime=[getattr(a,n).resolve() for n in ['native','target','idf','runtime']]
+ require('waterfall_first_install' not in read(target/'build.json'),'Waterfall first-install admission store is not a factory or field update image')
  require(git(idf,'rev-parse','HEAD')==IDF and not git(idf,'status','--porcelain'),'Clean pinned IDF required')
  require(not any(line.startswith(('-','+','U')) for line in git(idf,'submodule','status','--recursive').splitlines()),'Unpinned IDF submodule')
  proof,built,cfg,files=qualify(native,target,a.admission_normal,a.admission_sanitized,a.drivers_revision,a.target_driver_source,a.target_driver_revision)

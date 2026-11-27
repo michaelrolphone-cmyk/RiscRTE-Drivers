@@ -110,3 +110,66 @@ jobs:
             ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/timecard-*/**/results.json
           if-no-files-found: error
           retention-days: 30
+
+  waterfall-admission:
+    name: Waterfall first-install admission (not an update)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    container: espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      CMAKE_BUILD_PARALLEL_LEVEL: '1'
+      IDF_COMPONENT_MANAGER: '0'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Recover pinned Badge Runtime and reproduce canonical Waterfall ELF
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/badge-waterfall"
+          mkdir -p "$root"
+          echo "BADGE_WATERFALL_ROOT=$root" >> "$GITHUB_ENV"
+          fetch_exact() {
+            local directory="$1" repository="$2" pin="$3"
+            git init --quiet "$directory"
+            git -C "$directory" fetch --no-tags --depth=1 "https://github.com/$repository.git" "$pin"
+            git -C "$directory" checkout --quiet --detach FETCH_HEAD
+            test "$(git -C "$directory" rev-parse HEAD)" = "$pin"
+          }
+          fetch_exact "$root/drivers" "$GITHUB_REPOSITORY" "$SOURCE_SHA"
+          python "$root/drivers/scripts/recover_badge_ci_sources.py" --workspace "$root"
+          owner='michaelrolphone-cmyk'
+          fetch_exact "$root/shared-utils" "$owner/RiscRTE-Utilities" d99eedb6e1358bd5f5a8e2dd975296f603b5e2a9
+          fetch_exact "$root/shared-system" "$owner/RiscRTE-System-Apps" 96742a20af660808cae6cd3a36eadd12a83a460f
+          fetch_exact "$root/shared-canvas" "$owner/RiscRTE-System-Apps" 710b200021b983ea55eb86a6fbddbbf5ce10a984
+          fetch_exact "$root/shared-runtime" "$owner/RiscRTE" 712ecc3f894dba99d9c9638941778a82f5856b97
+          fetch_exact "$root/shared-watch" "$owner/RiscRTE-Watch" 6e82fdcaec0b73ed700d2104cfb4d94f011c19d4
+          curl --fail --location --retry 3 -o "$root/compiler.tar.xz" https://github.com/espressif/crosstool-NG/releases/download/esp-15.2.0_20251204/xtensa-esp-elf-15.2.0_20251204-x86_64-linux-gnu.tar.xz
+          (cd "$root"; echo '3d50f5cd5f173acfd524e07c1cd69bc99585731a415ca2e5bce879997fe602b8  compiler.tar.xz' | sha256sum -c -; tar -xf compiler.tar.xz)
+          python "$root/shared-utils/scripts/build_shared_sdr.py" --system "$root/shared-system" \
+            --canvas-system "$root/shared-canvas" --runtime "$root/shared-runtime" --watch "$root/shared-watch" \
+            --compiler "$root/xtensa-esp-elf/bin/xtensa-esp32s3-elf-gcc" --output "$root/canonical"
+      - name: Check store delta and actual linked Runtime admission
+        run: |
+          set -euo pipefail
+          source "$IDF_PATH/export.sh" >/dev/null
+          root="$BADGE_WATERFALL_ROOT"
+          python "$root/drivers/scripts/run_badge_waterfall_admission.py" --workspace "$root" \
+            --idf "$IDF_PATH" --cc "$(command -v xtensa-esp32s3-elf-gcc)" \
+            --shared "$root/canonical" --canvas-system "$root/shared-canvas" --output "$root/evidence"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: badge-waterfall-admission-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            ${{ env.BADGE_WATERFALL_ROOT }}/canonical/build.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/waterfall-store-admission.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/stock/build.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/target/build.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/target/catalog.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/admission-*/admission.json
+          if-no-files-found: warn
+          retention-days: 30

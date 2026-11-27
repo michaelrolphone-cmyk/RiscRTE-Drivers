@@ -13,6 +13,7 @@ from springboard_gesture_profile import qualify as qualify_gesture
 from home_raster_reuse_profile import qualify as qualify_home_reuse
 import raster_traffic_profile
 import time_sync_profile
+import badge_shared_waterfall
 P=BOARD/'prototype'
 def git(root,*args):return subprocess.check_output(['git','-C',str(root),*args],text=True).strip()
 # Canonical performance SDK identity, independent of selected native implementation.
@@ -68,6 +69,8 @@ def qualify_interaction_selections(home,settings,springboard,trace,native_settin
  if any((x in springboard.get('build_defines',[])) is not sliced for x in required):raise ValueError('Springboard sliced rendering defines mismatch')
 def main():
  p=argparse.ArgumentParser(description=__doc__)
+ p.add_argument('--waterfall-shared',type=Path,help='Exact previously built canonical Waterfall directory; offline admission only')
+ p.add_argument('--waterfall-canvas-system',type=Path,help='Clean pinned System Apps canvas provider source')
  p.add_argument('--home-system',type=Path,help='Exact System source pinned by the selected Home native profile; distinct from app producer metadata source')
  for n in ['runtime','runtime-baseline','watch','watch-bringup','controllers','system','system-baseline','utilities','utilities-baseline','output']:p.add_argument('--'+n,type=Path,required=True)
  p.add_argument('--productivity',type=Path,help='Exact Productivity source for the explicit Timecard increment')
@@ -127,6 +130,8 @@ def main():
  if a.native_alarms:foreground_args += ['--foreground-alarm-sleep','--clock-edit-authority','--alarm-client','--tagged-alarm-utilities',roots['utilities']]
  if a.alarm_ready_drain:
   foreground_args += ['--alarm-ready-drain'];alarm_foreground_args += ['--alarm-ready-drain']
+ if bool(a.waterfall_shared)!=bool(a.waterfall_canvas_system):p.error('Waterfall requires both canonical artifact and canvas producer')
+ waterfall=badge_shared_waterfall.inputs(a.waterfall_shared.resolve(),a.waterfall_canvas_system.resolve()) if a.waterfall_shared else None
  catalog=json.loads((P/'catalog.json').read_text())
  if a.include_files:
   fm=json.loads((roots['system']/'Apps/native/file_browser.json').read_text())
@@ -136,6 +141,7 @@ def main():
    fm=json.loads((roots['utilities']/'Apps'/(name+'.json')).read_text());catalog['apps'].append({key:fm[key] for key in ['display_name','file_name','icon']})
  if a.include_timecard:
   fm=json.loads((roots['productivity']/'Apps/native/timecard_current.json').read_text());catalog['apps'].append({key:fm[key] for key in ['display_name','file_name','icon']})
+ if waterfall:badge_shared_waterfall.add_catalog(catalog,waterfall[2])
  write(out/'catalog.json',catalog)
  # Home is deliberately kept on its already qualified shared dependency cohort.
  cmd(sys.executable,ROOT/'scripts/build_badge_home.py','--runtime',roots['runtime-baseline'],'--watch',roots['watch'],'--controllers',roots['controllers'],'--system',roots['system-baseline'],'--utilities',roots['utilities-baseline'],'--cc',a.cc,'--output',out/'baseline')
@@ -286,6 +292,11 @@ def main():
  if a.native_settings_ui and a.sliced_native_frames and settings_record.get('completed_frame_hit_maps') is not True:raise ValueError('Settings completed-frame hit authority missing')
  qualify_sleep_defaults(home_record,settings_record,a.idle_seconds)
  qualify_sleep_timer_controls(settings_record)
+ if waterfall:
+  producer=a.waterfall_canvas_system.resolve()/'scripts'
+  cmd(sys.executable,producer/'build_canvas_services.py','--runtime',roots['runtime'],'--output',out/'waterfall-canvas')
+  cmd(sys.executable,producer/'build_scene_services.py','--runtime',roots['runtime'],'--output',out/'waterfall-scene')
+  waterfall_receipt=badge_shared_waterfall.stage(store,boot,out/'waterfall-canvas',out/'waterfall-scene',waterfall)
  write(store/'boot.json',boot)
  write(out/'APPLICATION-INVENTORY.json',collect_app_inventory(roots['system'],roots['utilities'],roots['controllers'],store,out/'catalog.json',roots.get('productivity')))
  if sha(store/'default.elf')!=sha(out/'shared-home/default.elf'):raise ValueError('Home byte identity changed')
@@ -297,5 +308,8 @@ def main():
   inputs += ['Drivers/time_sample/driver.c','Drivers/time_sample/manifest.json','sdk/driver/RiscTimeSampleV1.h']
   if (ROOT/'sdk/driver/RiscTimeSampleV1.h').read_bytes()!=(roots['runtime']/'sdk/driver/RiscTimeSampleV1.h').read_bytes():raise ValueError('Time sampler canonical SDK drift')
  record={'schema':1,'time_server_sync':{'enabled':a.time_server_sync,'server':a.time_server if a.time_server_sync else None,'application':'wifi_settings' if a.time_server_sync else None,'authentication':'unauthenticated SNTP','clock_commit':'existing alarm-safe UTC transaction; timezone unchanged'},'raster_traffic':raster_traffic_profile.selection_record(a),'alarm_ready_drain':{'enabled':a.alarm_ready_drain,'apps':sorted(alarm_ready_apps),'budget_ms':8 if a.alarm_ready_drain else None,'home_unchanged':True,'timecard_not_adopted':True},'native_raster_caches':home_reuse,'springboard_gesture_diagnostics':a.springboard_gesture_diagnostics,'native_performance_trace':a.native_performance_trace,'native_performance_apps':['default','settings','springboard'] if a.native_performance_trace else [],'springboard_quick_actions':a.springboard_quick_actions,'interaction_trace':a.interaction_trace,'native_settings_geometry':a.native_settings_ui,'settings_sliced_native_frames':a.native_settings_ui and a.sliced_native_frames,'sliced_native_frames':a.sliced_native_frames,'include_timecard':a.include_timecard,'timecard_profile':timecard_record if a.include_timecard else None,'native_wifi_geometry':a.native_wifi_geometry,'quick_actions':a.quick_actions,'application_inventory_sha256':sha(out/'APPLICATION-INVENTORY.json'),'native_alarms':a.native_alarms,'native_alarm_geometry':a.native_alarm_geometry,'clock_edit_authority':a.native_alarms,'alarm_profile':'native-utc-schedules-clock-edit' if a.native_alarms else None,'native_daily':a.native_daily,'supported_app_increment':{'files':a.include_files,'storage':'read-only admitted installed manifest/ELF allowlist' if a.include_files else None},'springboard_presentation':{'profile':'watch-native-time','native_dimensions':True,'readonly_runtime_time':True},'foreground_idle':{'enabled':a.foreground_idle,'mode':'returning Light only','apps':sorted(foreground_records),'diagnostic_bringup':'not yet opted in; remains awake','home_policy_unchanged':not a.native_alarms},'profile':'round-prototype','time_authority':{'source':'native Runtime UTC','timezone':'shared saved time_zone; missing defaults UTC','external_rtc':False,'unset_local_default':'2026-01-01T00:00:00','default_only_when_unset':True},'sleep_policy':{'default_mode':'hybrid','sequence':'Light first; configured interval timer may advance to Deep','default_idle_seconds':a.idle_seconds,'saved_preferences_override':True,'wake':'PWRON SYS_OUT GPIO3 active high plus tagged schedule timer; no touch/motion' if a.native_alarms else 'PWRON SYS_OUT GPIO3 active high plus staged Light interval timer; no touch/motion'},'source_pins':lock,'shared_home_pins':base,'home':{'sha256':sha(store/'default.elf'),'unchanged_from_shared_build':True},'applications':applications,'providers':providers,'source_sha256':{n:sha(ROOT/n) for n in inputs},'store_files':{str(f.relative_to(store)):{'sha256':sha(f),'bytes':f.stat().st_size} for f in sorted(store.rglob('*')) if f.is_file()},'hardware_verified':False,'real_runtime_admission':False}
+ if waterfall:
+  record['waterfall_first_install']=waterfall_receipt
+  record['source_sha256']['scripts/badge_shared_waterfall.py']=sha(ROOT/'scripts/badge_shared_waterfall.py')
  write(out/'build.json',record);print('Prototype store built; full native import and graph admission still required')
 if __name__=='__main__':main()

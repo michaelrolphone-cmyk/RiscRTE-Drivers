@@ -1,0 +1,101 @@
+"""Stage the exact shared Waterfall application in a round Badge test store."""
+import hashlib
+import json
+import shutil
+import subprocess
+
+UTILITIES = 'd99eedb6e1358bd5f5a8e2dd975296f603b5e2a9'
+CANVAS_SYSTEM = '710b200021b983ea55eb86a6fbddbbf5ce10a984'
+ELF_SHA = 'fef3b67de5d2cf38fdd991bf464dbe296457cb7ef0a5fd797d6787d7b974be62'
+MANIFEST_BLOB = '1504d51cd2aee2961da371b9b68ff459a9ade847'
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def inputs(shared, canvas_system):
+    def git(*args):
+        return subprocess.check_output(['git', '-C', str(canvas_system), *args], text=True).strip()
+    if git('rev-parse', 'HEAD') != CANVAS_SYSTEM or git('status', '--porcelain'):
+        raise ValueError('Expected clean pinned canvas producer')
+    elf, manifest = shared / 'waterfall.elf', shared / 'waterfall.json'
+    meta = read(shared / 'build.json')
+    if (meta.get('source'), meta.get('sha256'), meta.get('manifest_sha256')) != (UTILITIES, ELF_SHA, sha(manifest)):
+        raise ValueError('Expected exact canonical Waterfall build receipt')
+    raw = manifest.read_bytes()
+    git_blob = hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
+    if git_blob != MANIFEST_BLOB or sha(elf) != ELF_SHA:
+        raise ValueError('Canonical Waterfall bytes changed')
+    return elf, manifest, read(manifest)
+
+
+def add_catalog(catalog, manifest):
+    filename = manifest['file_name']
+    if filename != 'waterfall.elf' or any(r['file_name'] == filename for r in catalog['apps']):
+        raise ValueError('Expected Badge catalog without Waterfall')
+    catalog['apps'].append({k: manifest[k] for k in ('file_name', 'display_name', 'icon')})
+
+
+def grant(capability, instance):
+    return {'capability': capability, 'api': 1, 'instance_id': instance}
+
+
+def stage(store, boot, canvas, scene, waterfall):
+    elf, manifest_path, manifest = waterfall
+    app_grants = [grant('ui.canvas.raster', 0), grant('ui.canvas-input', 0),
+                  grant('storage.key-value', 1)]
+    if manifest['requires'] != [{'api': 1, 'capability': 'ui.canvas.raster'}] or any(
+            {k: v for k, v in g.items() if k != 'instance_id'}
+            not in manifest['requires'] + manifest.get('optional', []) for g in app_grants):
+        raise ValueError('Unexpected Waterfall capability contract')
+    recipes = [
+        (scene / 'compact-color', 'scene-profile-compact-color', 'ui.presentation-profile', []),
+        (canvas / 'canvas-raster', 'canvas-raster', 'ui.canvas.raster',
+         [grant('display.output', 5), grant('ui.presentation-profile', 0)]),
+        (canvas / 'canvas-input', 'canvas-input', 'ui.canvas-input',
+         [grant('ui.canvas.raster', 0), grant('input.touch.raw', 6), grant('input.navigation', 0)]),
+    ]
+    identity = 'waterfall.json'
+    if (store / identity).exists() or (store / elf.name).exists() or any(
+            r['manifest'] == identity for r in boot['app_capabilities']):
+        raise ValueError('Waterfall already present')
+    existing = [offered['capability'] for r in boot['drivers']
+                for offered in read(store / r['manifest']).get('provides', [])]
+    prepared = []
+    for source, name, cap, bindings in recipes:
+        meta = read(source / 'manifest.json')
+        want = [{'api': 1, 'capability': g['capability']} for g in bindings]
+        if (meta.get('id') != name or meta.get('file_name') != 'driver.elf' or
+                meta.get('provides') != [{'api': 1, 'capability': cap}] or
+                sorted(meta.get('requires', []), key=lambda x: x['capability']) !=
+                sorted(want, key=lambda x: x['capability'])):
+            raise ValueError('Unexpected provider contract: ' + name)
+        if cap in existing or (store / name).exists():
+            raise ValueError('Duplicate provider: ' + name)
+        source_elf = source / 'driver.elf'
+        if read(source / 'build.json')['sha256'] != sha(source_elf):
+            raise ValueError('Provider differs from exact builder output: ' + name)
+        prepared.append((source, name, bindings))
+    providers = {}
+    for source, name, bindings in prepared:
+        destination = store / name
+        destination.mkdir()
+        for filename in ('driver.elf', 'manifest.json'):
+            shutil.copyfile(source / filename, destination / filename)
+        row = {'manifest': name + '/manifest.json'}
+        if bindings:
+            row['bindings'] = bindings
+        boot['drivers'].append(row)
+        providers[name] = {'elf_sha256': sha(destination / 'driver.elf'),
+                           'manifest_sha256': sha(destination / 'manifest.json')}
+    shutil.copyfile(elf, store / elf.name)
+    shutil.copyfile(manifest_path, store / identity)
+    boot['app_capabilities'].append({'manifest': identity, 'grants': app_grants})
+    return {'utilities_source': UTILITIES, 'canvas_source': CANVAS_SYSTEM,
+            'app_elf_sha256': sha(store / elf.name), 'manifest_sha256': sha(store / identity),
+            'providers': providers, 'grants': app_grants, 'device_operations': False}
