@@ -53,7 +53,12 @@ static bool hw_start(const risc_provider_dependency_v1* d,size_t n){
  // A scoped claim stages LOW before NativeHardware releases that old hold.
  if(!reset_gpio->claim(reset_gpio->context,reset_pin,true,false,false,&reset_token))return false;
  if(!reset_token || !release_reset())return false;
- suspended=false;brightness=80;return backend->open(backend->context,&backend_token);
+ suspended=false;brightness=80;
+ if(!backend->open(backend->context,&backend_token))return false;
+ // Queue the existing default through the backend contract. Native startup
+ // stays dark until a complete checked frame; a later explicit zero cancels
+ // the request. On refusal retain backend_token for checked quiesce cleanup.
+ return backend->brightness(backend->context,backend_token,brightness);
 }
 static void hw_submit(void){}
 static uint32_t hw_row_min_budget_ms(void){return 1;}
