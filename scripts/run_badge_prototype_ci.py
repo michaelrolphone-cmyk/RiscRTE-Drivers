@@ -33,15 +33,25 @@ def main():
  if out.exists() and any(out.iterdir()):p.error('Use empty output for a new immutable cohort')
  out.mkdir(parents=True,exist_ok=True);env={**os.environ,'ASAN_OPTIONS':'detect_leaks=0','IDF_COMPONENT_MANAGER':'0','PYTHONDONTWRITEBYTECODE':'1'}
  calls=[]
+ def logged(command,label,child_env):
+  calls.append(command)
+  log=out/(str(len(calls))+'-'+label+'.log')
+  try:
+   with log.open('w') as f:subprocess.run(command,check=True,env=child_env,stdout=f,stderr=subprocess.STDOUT)
+  except subprocess.CalledProcessError as error:
+   limit=8192
+   with log.open('rb') as f:
+    size=f.seek(0,os.SEEK_END);f.seek(max(0,size-limit));tail=f.read(limit)
+   print(f'{log.name}: child exited {error.returncode}; showing final {len(tail)} of {size} bytes',file=sys.stderr,flush=True)
+   for line in tail.decode(errors='replace').splitlines():
+    print('child: '+line,file=sys.stderr,flush=True)
+   raise
  def run(script,*args):
-  command=[sys.executable,str(ROOT/'scripts'/script),*map(str,args)];calls.append(command)
-  with (out/(str(len(calls))+'-'+Path(script).stem+'.log')).open('w') as f:subprocess.run(command,check=True,env=env,stdout=f,stderr=subprocess.STDOUT)
+  logged([sys.executable,str(ROOT/'scripts'/script),*map(str,args)],Path(script).stem,env)
  def external(script,*args):
-  command=[sys.executable,str(script),*map(str,args)];calls.append(command)
-  with (out/(str(len(calls))+'-'+Path(script).stem+'.log')).open('w') as f:subprocess.run(command,check=True,env=env,stdout=f,stderr=subprocess.STDOUT)
+  logged([sys.executable,str(script),*map(str,args)],Path(script).stem,env)
  def shell(script,mode):
-  command=['bash',str(script)];calls.append(command)
-  with (out/(str(len(calls))+'-'+script.stem+'-'+mode+'.log')).open('w') as f:subprocess.run(command,check=True,env={**env,'SANITIZE':'1' if mode=='sanitized' else '0'},stdout=f,stderr=subprocess.STDOUT)
+  logged(['bash',str(script)],script.stem+'-'+mode,{**env,'SANITIZE':'1' if mode=='sanitized' else '0'})
  external(w/'runtime-prototype/test/test_native_appdata_layout.py')
  for mode in ['normal','sanitized']:
   external(w/'runtime-prototype/test/run_native_app_data_geometry_test.py','--output',out/('appdata-geometry-'+mode),*(['--sanitize'] if mode=='sanitized' else []))
