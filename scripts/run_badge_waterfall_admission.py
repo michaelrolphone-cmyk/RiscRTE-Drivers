@@ -3,6 +3,8 @@
 import argparse
 import importlib.util
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +21,23 @@ def run(script, *args):
 
 def read(path):
     return json.loads(path.read_text())
+
+
+def qualification_source():
+    """Bind offline qualification receipts to the source actually executed."""
+    def git(*args):
+        return subprocess.check_output(['git', '-C', str(ROOT), *args], text=True).strip()
+
+    head = git('rev-parse', '--verify', 'HEAD^{commit}')
+    if not re.fullmatch(r'[0-9a-f]{40}', head) or git('status', '--porcelain', '--untracked-files=no'):
+        raise ValueError('Badge qualification requires an exact clean Drivers checkout')
+    expected = None
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        event = read(Path(os.environ['GITHUB_EVENT_PATH']))
+        expected = (event.get('pull_request') or {}).get('head', {}).get('sha') or os.environ['GITHUB_SHA']
+        if expected != head:
+            raise ValueError(f'Badge qualification source mismatch: expected {expected}, found {head}')
+    return {'drivers_sha': head, 'event_drivers_sha': expected}
 
 
 def verify_bootfs(idf, target, native, out, staged):
@@ -65,6 +84,8 @@ def main():
     for name in ('workspace', 'idf', 'cc', 'output', 'shared', 'canvas-system', 'runtime-contract'):
         parser.add_argument('--' + name, type=Path, required=True)
     a = parser.parse_args()
+    source = qualification_source()
+    print('BADGE WATERFALL QUALIFICATION SOURCE ' + json.dumps(source, sort_keys=True), flush=True)
     w, out = a.workspace.resolve(), a.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     native, baseline, target = (out / n for n in ('native', 'stock', 'target'))
@@ -105,7 +126,7 @@ def main():
             *(['--sanitize'] if lane == 'sanitized' else []))
     bootfs = verify_bootfs(a.idf, target, native, out, after)
     (out / 'waterfall-store-admission.json').write_text(json.dumps({
-        'native_elf_sha256': sha(native_elf), 'stock_store_files': prior,
+        **source, 'native_elf_sha256': sha(native_elf), 'stock_store_files': prior,
         'staged_store_files': after, 'delta': sorted(actual),
         'waterfall': receipts, 'admission_lanes': ['normal', 'sanitized'],
         'launcher_entry_present': True, 'launcher_execution_verified': False,
@@ -123,7 +144,7 @@ def main():
             '--output', out / ('launcher-' + lane + '.json'),
             *(['--sanitize'] if lane == 'sanitized' else []))
     (out / 'waterfall-launcher-summary.json').write_text(json.dumps({
-        'host_launcher_execution_verified': True, 'host_runtime_contract_only': True, 'native_runtime_contract_linked': False, 'canonical_elf_sha256': receipts['app_elf_sha256'],
+        **source, 'host_launcher_execution_verified': True, 'host_runtime_contract_only': True, 'native_runtime_contract_linked': False, 'canonical_elf_sha256': receipts['app_elf_sha256'],
         'host_receipts': {lane: sha(out / ('launcher-' + lane + '.json'))
                           for lane in ('normal', 'sanitized')},
         'target_instruction_execution': False, 'physical_verified': False,
