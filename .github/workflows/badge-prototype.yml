@@ -172,5 +172,7 @@ jobs:
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/target/build.json
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/target/catalog.json
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/admission-*/admission.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/spiffs-readback/readback.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/spiffs-readback/readback.log
           if-no-files-found: warn
           retention-days: 30

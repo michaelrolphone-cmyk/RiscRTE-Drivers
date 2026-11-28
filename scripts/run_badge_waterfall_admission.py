@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Build and admit the Badge-only Waterfall delta offline, without making an update."""
 import argparse
+import importlib.util
 import json
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from badge_shared_waterfall import sha
 
@@ -16,6 +19,45 @@ def run(script, *args):
 
 def read(path):
     return json.loads(path.read_text())
+
+
+def verify_bootfs(idf, target, native, out, staged):
+    """Generate a temporary BOOTFS-only image and compare every mounted byte."""
+    tool = idf / 'components/spiffs/spiffsgen.py'
+    spec = importlib.util.spec_from_file_location('badge_waterfall_spiffs', tool)
+    sp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sp)
+    config = sp.SpiffsBuildConfig(512, 2, 4096, 2, 4, 32, 2, 2, True, True,
+                                  'little', True, True, False)
+    capacity = 0x1bf0000
+    store = target / 'store'
+    names = sorted(staged)
+    if any(len(('/' + name).encode('utf-8')) >= 32 for name in names):
+        raise ValueError('Staged path exceeds the target SPIFFS name limit')
+    def generate():
+        fs = sp.SpiffsFS(capacity, config)
+        for name in names:
+            fs.create_file('/' + name, str(store / name))
+        return fs.to_binary()
+    image = generate()
+    if len(image) != capacity or image != generate():
+        raise ValueError('Nonreproducible staged BOOTFS')
+    evidence = out / 'spiffs-readback'
+    with tempfile.TemporaryDirectory(prefix='badge-waterfall-readback-') as temporary:
+        package = Path(temporary)
+        shutil.copytree(store, package / 'store')
+        shutil.copyfile(native / 'build/config/sdkconfig.json', package / 'sdkconfig.json')
+        (package / 'package.json').write_text(json.dumps({'store_files': staged}))
+        spiffs = package / 'bootfs.bin'
+        spiffs.write_bytes(image)
+        run('verify_badge_spiffs.py', '--idf', idf, '--package', package, '--output', evidence)
+        result = read(evidence / 'readback.json')
+        if result.get('write_calls') != 0 or result.get('files') != len(names):
+            raise ValueError('Missing full read-only BOOTFS verification')
+        return {'sha256': sha(spiffs), 'capacity_bytes': capacity,
+                'spiffsgen_sha256': sha(tool), 'files': len(names),
+                'readback_receipt_sha256': sha(evidence / 'readback.json'),
+                'physical_device_operations': 0, 'image_exported': False}
 
 
 def main():
@@ -61,12 +103,13 @@ def main():
         run('validate_badge_home.py', '--prototype', '--runtime', runtime, '--controllers', controllers,
             '--store', target / 'store', '--native-elf', native_elf, '--output', out / ('admission-' + lane),
             *(['--sanitize'] if lane == 'sanitized' else []))
+    bootfs = verify_bootfs(a.idf, target, native, out, after)
     (out / 'waterfall-store-admission.json').write_text(json.dumps({
         'native_elf_sha256': sha(native_elf), 'stock_store_files': prior,
         'staged_store_files': after, 'delta': sorted(actual),
         'waterfall': receipts, 'admission_lanes': ['normal', 'sanitized'],
         'launcher_entry_present': True, 'launcher_execution_verified': False,
-        'physical_verified': False, 'package_sealed': False,
+        'physical_verified': False, 'package_sealed': False, 'bootfs_readback': bootfs,
     }, indent=2) + '\n')
 
 

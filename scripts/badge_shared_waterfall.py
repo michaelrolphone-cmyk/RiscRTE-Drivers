@@ -65,10 +65,10 @@ def stage(store, boot, packages, waterfall):
     # and all identity/presentation/lifecycle fields remain byte-source stable.
     installed_manifest = {**manifest, 'optional': selected_optional}
     recipes = [
-        (packages / 'compact-color', 'scene-profile-compact-color', 'ui.presentation-profile', []),
-        (packages / 'canvas-raster', 'canvas-raster', 'ui.canvas.raster',
+        (packages / 'compact-color', 'canvas-profile', 'scene-profile-compact-color', 'ui.presentation-profile', []),
+        (packages / 'canvas-raster', 'canvas-raster', 'canvas-raster', 'ui.canvas.raster',
          [grant('display.output', 5), grant('ui.presentation-profile', 0)]),
-        (packages / 'canvas-input', 'canvas-input', 'ui.canvas-input',
+        (packages / 'canvas-input', 'canvas-input', 'canvas-input', 'ui.canvas-input',
          [grant('ui.canvas.raster', 0), grant('input.touch.raw', 6), grant('input.navigation', 0)]),
     ]
     identity = 'waterfall.json'
@@ -78,10 +78,10 @@ def stage(store, boot, packages, waterfall):
     existing = [offered['capability'] for r in boot['drivers']
                 for offered in read(store / r['manifest']).get('provides', [])]
     prepared = []
-    for source, name, cap, bindings in recipes:
+    for source, name, provider_id, cap, bindings in recipes:
         meta = read(source / 'manifest.json')
         want = [{'api': 1, 'capability': g['capability']} for g in bindings]
-        if (meta.get('id') != name or meta.get('file_name') != 'driver.elf' or
+        if (meta.get('id') != provider_id or meta.get('file_name') != 'driver.elf' or
                 meta.get('provides') != [{'api': 1, 'capability': cap}] or
                 sorted(meta.get('requires', []), key=lambda x: x['capability']) !=
                 sorted(want, key=lambda x: x['capability'])):
@@ -103,7 +103,8 @@ def stage(store, boot, packages, waterfall):
             row['bindings'] = bindings
         boot['drivers'].append(row)
         providers[name] = {'elf_sha256': sha(destination / 'driver.elf'),
-                           'manifest_sha256': sha(destination / 'manifest.json')}
+                           'manifest_sha256': sha(destination / 'manifest.json'),
+                           'provider_id': read(destination / 'manifest.json')['id']}
     shutil.copyfile(elf, store / elf.name)
     (store / identity).write_text(json.dumps(installed_manifest, indent=2, sort_keys=True) + '\n')
     boot['app_capabilities'].append({'manifest': identity, 'grants': app_grants})
