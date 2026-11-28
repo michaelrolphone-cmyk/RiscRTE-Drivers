@@ -1,4 +1,5 @@
 """Host translation of the exact Waterfall and selected Badge provider recipes."""
+import json
 from pathlib import Path
 import sys
 from badge_shared_waterfall import CANVAS_SYSTEM, ELF_SHA, UTILITIES, sha, read
@@ -29,6 +30,22 @@ def stage(shared, producer, target, runtime, store, scratch, inputs, common, san
         if source.name == 'SingleFloatDivisionCompat.c':
             # Native host floating-point division is not the Xtensa compiler ABI.
             continue
+        if source == shared / 'adapter/adapter.c':
+            # Host-only observation: record the precise fail-closed guard
+            # without changing its return value or making Runtime calls.
+            adapter = scratch / 'waterfall-adapter-observed'
+            adapter.mkdir()
+            for basename in ('adapter.c', 'foreground_adapter_open.inc'):
+                original_input = track(source.parent / basename)
+                observed = original_input.read_text()
+                observed = observed.replace(
+                    'return -1;',
+                    'return (fprintf(stderr,"WATERFALL_INIT_REFUSED %s:%d\\n",__FILE__,__LINE__),-1);')
+                if basename == 'adapter.c':
+                    observed = '#include <stdio.h>\n' + observed
+                (adapter / basename).write_text('#line 1 ' + json.dumps(str(original_input)) + '\n' + observed)
+                track(adapter / basename)
+            source = adapter / 'adapter.c'
         flags = []
         args = iter(original[1:])
         for arg in args:
