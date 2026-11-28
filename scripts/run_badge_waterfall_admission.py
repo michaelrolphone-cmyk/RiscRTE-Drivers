@@ -40,8 +40,8 @@ def qualification_source():
     return {'drivers_sha': head, 'event_drivers_sha': expected}
 
 
-def verify_bootfs(idf, target, native, out, staged):
-    """Generate a temporary BOOTFS-only image and compare every mounted byte."""
+def build_bootfs(idf, store, names):
+    """Pack a bounded Badge BOOTFS with the pinned IDF generator."""
     tool = idf / 'components/spiffs/spiffsgen.py'
     spec = importlib.util.spec_from_file_location('badge_waterfall_spiffs', tool)
     sp = importlib.util.module_from_spec(spec)
@@ -49,8 +49,7 @@ def verify_bootfs(idf, target, native, out, staged):
     config = sp.SpiffsBuildConfig(512, 2, 4096, 2, 4, 32, 2, 2, True, True,
                                   'little', True, True, False)
     capacity = 0x1bf0000
-    store = target / 'store'
-    names = sorted(staged)
+    names = sorted(names)
     if any(len(('/' + name).encode('utf-8')) >= 32 for name in names):
         raise ValueError('Staged path exceeds the target SPIFFS name limit')
     def generate():
@@ -61,6 +60,12 @@ def verify_bootfs(idf, target, native, out, staged):
     image = generate()
     if len(image) != capacity or image != generate():
         raise ValueError('Nonreproducible staged BOOTFS')
+    return image, sha(tool)
+
+
+def verify_bootfs(idf, target, native, out, staged):
+    store, names = target / 'store', sorted(staged)
+    image, tool_sha = build_bootfs(idf, store, names)
     evidence = out / 'spiffs-readback'
     with tempfile.TemporaryDirectory(prefix='badge-waterfall-readback-') as temporary:
         package = Path(temporary)
@@ -79,8 +84,8 @@ def verify_bootfs(idf, target, native, out, staged):
         result = read(evidence / 'readback.json')
         if result.get('write_calls') != 0 or result.get('files') != len(names):
             raise ValueError('Missing full read-only BOOTFS verification')
-        return {'sha256': sha(spiffs), 'capacity_bytes': capacity,
-                'spiffsgen_sha256': sha(tool), 'files': len(names),
+        return {'sha256': sha(spiffs), 'capacity_bytes': len(image),
+                'spiffsgen_sha256': tool_sha, 'files': len(names),
                 'readback_receipt_sha256': sha(evidence / 'readback.json'),
                 'blind_extraction_receipt_sha256': sha(extracted / 'extraction.json'),
                 'physical_device_operations': 0, 'image_exported': False}
@@ -228,6 +233,16 @@ def main():
             run('rehearse_badge_waterfall_overlay.py', '--extracted', snapshot,
                 '--trial', out / 'trial-inputs', '--output', out / 'overlay-fixture')
             (out / 'overlay-fixture/fixture-only').write_text('Synthetic stock snapshot; no device backup.\n')
+            from rehearse_badge_waterfall_sectors import rehearse
+            old_store, new_store = snapshot / 'store', out / 'overlay-fixture/store'
+            old_image, _ = build_bootfs(a.idf, old_store, inventory(old_store))
+            new_image, _ = build_bootfs(a.idf, new_store, inventory(new_store))
+            table_path, factory_path = 'build/partition_table/partition-table.bin', 'build/riscrte_native.bin'
+            sector_receipt = rehearse((native / table_path).read_bytes(), (composite / table_path).read_bytes(),
+                                      (native / factory_path).read_bytes(), (composite / factory_path).read_bytes(),
+                                      old_image, new_image)
+            (out / 'waterfall-sector-fixture.json').write_text(json.dumps(sector_receipt, indent=2) + '\n')
+            print('BADGE WATERFALL SECTOR REHEARSAL ' + json.dumps(sector_receipt, sort_keys=True), flush=True)
 
 
 if __name__ == '__main__':

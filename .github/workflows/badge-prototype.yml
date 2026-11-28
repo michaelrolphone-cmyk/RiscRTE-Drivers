@@ -179,6 +179,7 @@ jobs:
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/spiffs-readback/readback.log
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/spiffs-extraction/extraction.json
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/overlay-fixture/overlay.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/waterfall-sector-fixture.json
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/overlay-fixture/fixture-only
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/launcher-*.json
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/waterfall-launcher-summary.json
