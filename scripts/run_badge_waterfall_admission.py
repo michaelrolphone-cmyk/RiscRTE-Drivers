@@ -62,7 +62,7 @@ def verify_bootfs(idf, target, native, out, staged):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('workspace', 'idf', 'cc', 'output', 'shared', 'canvas-system'):
+    for name in ('workspace', 'idf', 'cc', 'output', 'shared', 'canvas-system', 'runtime-contract'):
         parser.add_argument('--' + name, type=Path, required=True)
     a = parser.parse_args()
     w, out = a.workspace.resolve(), a.output.resolve()
@@ -119,11 +119,11 @@ def main():
             '--system', w / 'system-prototype', '--system-baseline', w / 'system',
             '--utilities', w / 'utilities-prototype', '--utilities-baseline', w / 'utilities',
             '--store', target / 'store', '--case', '47', '--waterfall-shared', a.shared,
-            '--waterfall-canvas-system', a.canvas_system,
+            '--waterfall-canvas-system', a.canvas_system, '--waterfall-runtime-contract', a.runtime_contract,
             '--output', out / ('launcher-' + lane + '.json'),
             *(['--sanitize'] if lane == 'sanitized' else []))
     (out / 'waterfall-launcher-summary.json').write_text(json.dumps({
-        'host_launcher_execution_verified': True, 'canonical_elf_sha256': receipts['app_elf_sha256'],
+        'host_launcher_execution_verified': True, 'host_runtime_contract_only': True, 'native_runtime_contract_linked': False, 'canonical_elf_sha256': receipts['app_elf_sha256'],
         'host_receipts': {lane: sha(out / ('launcher-' + lane + '.json'))
                           for lane in ('normal', 'sanitized')},
         'target_instruction_execution': False, 'physical_verified': False,

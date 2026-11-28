@@ -8,9 +8,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-UTILITIES = 'd99eedb6e1358bd5f5a8e2dd975296f603b5e2a9'
+UTILITIES = '19a2cec28828e0cfde75d1cdc365f52d6aa3cb41'
+RUNTIME_CONTRACT = 'e5ee871ea647a6718651a983d76985f67d10db75'
 CANVAS_SYSTEM = '710b200021b983ea55eb86a6fbddbbf5ce10a984'
-ELF_SHA = 'fef3b67de5d2cf38fdd991bf464dbe296457cb7ef0a5fd797d6787d7b974be62'
+ELF_SHA = '00a3bc206107e8e59071b01999161df4d81d7c942369befc644ace6ff9afac7f'
 MANIFEST_BLOB = '1504d51cd2aee2961da371b9b68ff459a9ade847'
 
 
@@ -31,6 +32,8 @@ def inputs(shared, canvas_system):
     meta = read(shared / 'build.json')
     if (meta.get('source'), meta.get('sha256'), meta.get('manifest_sha256')) != (UTILITIES, ELF_SHA, sha(manifest)):
         raise ValueError('Expected exact canonical Waterfall build receipt')
+    if meta.get('source_pins', {}).get('runtime_contract') != RUNTIME_CONTRACT:
+        raise ValueError('Expected the qualified Runtime contract SDK')
     raw = manifest.read_bytes()
     git_blob = hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
     if git_blob != MANIFEST_BLOB or sha(elf) != ELF_SHA:

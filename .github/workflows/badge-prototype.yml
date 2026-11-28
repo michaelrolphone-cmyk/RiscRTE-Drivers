@@ -143,7 +143,8 @@ jobs:
           fetch_exact "$root/drivers" "$GITHUB_REPOSITORY" "$SOURCE_SHA"
           python "$root/drivers/scripts/recover_badge_ci_sources.py" --workspace "$root"
           owner='michaelrolphone-cmyk'
-          fetch_exact "$root/shared-utils" "$owner/RiscRTE-Utilities" d99eedb6e1358bd5f5a8e2dd975296f603b5e2a9
+          fetch_exact "$root/shared-utils" "$owner/RiscRTE-Utilities" 19a2cec28828e0cfde75d1cdc365f52d6aa3cb41
+          fetch_exact "$root/runtime-contract" "$owner/RiscRTE" e5ee871ea647a6718651a983d76985f67d10db75
           fetch_exact "$root/shared-system" "$owner/RiscRTE-System-Apps" 96742a20af660808cae6cd3a36eadd12a83a460f
           fetch_exact "$root/shared-canvas" "$owner/RiscRTE-System-Apps" 710b200021b983ea55eb86a6fbddbbf5ce10a984
           fetch_exact "$root/shared-runtime" "$owner/RiscRTE" 712ecc3f894dba99d9c9638941778a82f5856b97
@@ -151,7 +152,7 @@ jobs:
           curl --fail --location --retry 3 -o "$root/compiler.tar.xz" https://github.com/espressif/crosstool-NG/releases/download/esp-15.2.0_20251204/xtensa-esp-elf-15.2.0_20251204-x86_64-linux-gnu.tar.xz
           (cd "$root"; echo '3d50f5cd5f173acfd524e07c1cd69bc99585731a415ca2e5bce879997fe602b8  compiler.tar.xz' | sha256sum -c -; tar -xf compiler.tar.xz)
           python "$root/shared-utils/scripts/build_shared_sdr.py" --system "$root/shared-system" \
-            --canvas-system "$root/shared-canvas" --runtime "$root/shared-runtime" --watch "$root/shared-watch" \
+            --canvas-system "$root/shared-canvas" --runtime "$root/shared-runtime" --runtime-contract "$root/runtime-contract" --watch "$root/shared-watch" \
             --compiler "$root/xtensa-esp-elf/bin/xtensa-esp32s3-elf-gcc" --output "$root/canonical"
       - name: Check store delta and actual linked Runtime admission
         run: |
@@ -160,7 +161,7 @@ jobs:
           root="$BADGE_WATERFALL_ROOT"
           python "$root/drivers/scripts/run_badge_waterfall_admission.py" --workspace "$root" \
             --idf "$IDF_PATH" --cc "$(command -v xtensa-esp32s3-elf-gcc)" \
-            --shared "$root/canonical" --canvas-system "$root/shared-canvas" --output "$root/evidence"
+            --shared "$root/canonical" --canvas-system "$root/shared-canvas" --runtime-contract "$root/runtime-contract" --output "$root/evidence"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
