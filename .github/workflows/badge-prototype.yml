@@ -143,7 +143,7 @@ jobs:
           fetch_exact "$root/drivers" "$GITHUB_REPOSITORY" "$SOURCE_SHA"
           python "$root/drivers/scripts/recover_badge_ci_sources.py" --workspace "$root"
           owner='michaelrolphone-cmyk'
-          fetch_exact "$root/shared-utils" "$owner/RiscRTE-Utilities" dd3aaaee266884fb866d80ef0ef8d4a5ee929881
+          fetch_exact "$root/shared-utils" "$owner/RiscRTE-Utilities" cdd41254871efe21222c95fbdef70e8e609dea64
           fetch_exact "$root/runtime-contract" "$owner/RiscRTE" e5ee871ea647a6718651a983d76985f67d10db75
           fetch_exact "$root/shared-system" "$owner/RiscRTE-System-Apps" 96742a20af660808cae6cd3a36eadd12a83a460f
           fetch_exact "$root/shared-canvas" "$owner/RiscRTE-System-Apps" 710b200021b983ea55eb86a6fbddbbf5ce10a984
