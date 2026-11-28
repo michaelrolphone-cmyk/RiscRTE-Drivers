@@ -213,6 +213,21 @@ def main():
             'physical_verified': False, 'upgrade_verified': False, 'package_sealed': False,
         }, indent=2) + '\n')
         stage_trial_inputs(out, native, composite, baseline, target, prior, after, actual, proof, source)
+        # Exercise the overlay against a synthetic stock snapshot and retain a
+        # file unrelated to the candidate. Real-device compatibility is separate.
+        with tempfile.TemporaryDirectory(prefix='badge-stock-overlay-') as temporary:
+            snapshot = Path(temporary)
+            shutil.copytree(baseline / 'store', snapshot / 'store')
+            extra = snapshot / 'store/local-probe.txt'
+            extra.write_bytes(b'preserve this unrelated content')
+            from package_badge_flash import inventory
+            (snapshot / 'extraction.json').write_text(json.dumps({
+                'image_sha256': '0' * 64, 'image_write_calls': 0, 'device_operations': 0,
+                'store_files': inventory(snapshot / 'store'),
+            }))
+            run('rehearse_badge_waterfall_overlay.py', '--extracted', snapshot,
+                '--trial', out / 'trial-inputs', '--output', out / 'overlay-fixture')
+            (out / 'overlay-fixture/fixture-only').write_text('Synthetic stock snapshot; no device backup.\n')
 
 
 if __name__ == '__main__':
