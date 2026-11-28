@@ -120,8 +120,10 @@ RiscCpu::Port* cpu;
 RiscBoot::Runtime* running;
 bool owner(){return true;}
 uint64_t now(){return m.ms;}
-bool navigationTarget(){return m.target<6||m.target==21;}
-unsigned catalogIndex(){return am.enabled?alarmCatalog():m.target==21?6:m.target;}
+static bool waterfallCase=false;
+static unsigned waterfallCatalogIndex=0;
+bool navigationTarget(){if(waterfallCase)return true;return m.target<6||m.target==21;}
+unsigned catalogIndex(){if(waterfallCase)return waterfallCatalogIndex;return am.enabled?alarmCatalog():m.target==21?6:m.target;}
 bool selectedForeground(){return m.foreground&&m.app==m.foregroundApp;}
 // Match Co5300DisplayIdf6.inc: open starts black at zero brightness, and only
 // a complete application frame can apply a queued nonzero request. Visibility
@@ -169,7 +171,7 @@ void delay(uint32_t ms){assert(!m.terminal);assert(ms<=5000);m.ms+=ms;assert(m.m
  * controlExitRequested remains unbound: its native Home navigation action is
  * not a stop-run request. This is not a product/user return or target execution. */
 static void fixtureBoundaryObserve(){assert(!m.terminal);if(running){const auto u=running->grantUsage();m.peakApp=std::max(m.peakApp,u.hostLive+u.foregroundLive);m.peakProviders=std::max(m.peakProviders,u.graphLive);}assert(++m.health<(qm.enabled&&m.caseIndex==40?20000000u:m.foreground?8000000u:!navigationTarget()?4000000u:1000000u));if(am.enabled)alarmObserve();assert(m.ms<(am.enabled?2000000:m.foreground?200000:badge_fixture_home_watchdog_ms()));foregroundComplete();}
-static bool fixtureContinue(){fixtureBoundaryObserve();return !am.done&&!(m.target==10&&m.ms>5000)&&!(!am.enabled&&m.app=="default"&&m.visits>=(m.caseIndex==19?3u:4u)&&m.ms-m.entered>1500&&m.rows%466==0);}
+static bool fixtureContinue(){fixtureBoundaryObserve();return !am.done&&!(m.target==10&&m.ms>5000)&&!(!am.enabled&&m.app=="default"&&m.visits>=(waterfallCase?5u:m.caseIndex==19?3u:4u)&&m.ms-m.entered>1500&&m.rows%466==0);}
 static bool fixtureStopRequested;
 bool fixtureMonotonic(uint32_t* out){assert(!m.terminal);*out=static_cast<uint32_t>(m.ms);return true;}
 bool fixtureObservationStop(){
@@ -212,7 +214,7 @@ bool i2cTransfer(uint8_t physical,uint8_t address,const uint8_t* tx,size_t tn,ui
         // Read-only state observation at an actual PMIC input read, never a clock query or new frame.
         if(tx[0]==0x49)fixtureBoundaryObserve();
         if(am.enabled)alarmKeys(tx[0]);
-        if(!am.enabled&&tx[0]==0x49&&!m.keySent&&m.ms-m.entered>3500&&((m.caseIndex==19&&m.app=="springboard")||(m.caseIndex==20&&m.app=="default"))){m.pmic[0x49]|=8;m.keySent=true;}
+        if(!am.enabled&&tx[0]==0x49&&!m.keySent&&m.ms-m.entered>3500&&(((m.caseIndex==19||(waterfallCase&&m.visits==4))&&m.app=="springboard")||(m.caseIndex==20&&m.app=="default"))){m.pmic[0x49]|=8;m.keySent=true;}
         if(!am.enabled&&!m.foreground&&tx[0]==0x49&&m.app!="default"&&m.app!="springboard"&&!m.keySent&&m.ms-m.entered>((m.app=="settings"||m.app=="file_browser")?5000u:3000u)){m.pmic[0x49]|=8;m.keySent=true;}
         if(m.caseIndex==21&&m.app=="file_browser"&&tx[0]==0x49&&m.ms-m.entered>6500&&!m.filesHomeSent){assert(m.filesShortBackObserved);m.pmic[0x49]|=4;m.filesHomeSent=true;}
         if(!am.enabled&&selectedForeground()&&tx[0]==0x49&&m.lightEntries){
@@ -239,7 +241,7 @@ bool i2cTransfer(uint8_t physical,uint8_t address,const uint8_t* tx,size_t tn,ui
         if(age>=3500&&age<3660){down=true;badgeSettingsTap(BS_SAVE,x,y);} // Explicit Save.
     }
     if(m.app=="bringup"){if(age>=1000&&age<1160){down=true;x=155;y=330;}if(age>=1800&&age<1960){down=true;x=233;y=367;}}
-    if(m.app=="springboard"&&m.caseIndex!=19&&!(m.foreground&&m.foregroundApp=="springboard")){
+    if(m.app=="springboard"&&m.caseIndex!=19&&!(waterfallCase&&m.visits!=2)&&!(m.foreground&&m.foregroundApp=="springboard")){
         unsigned tap=1200;
         if(m.watchSpringboard){
          // Independent axial lattice hit centers; stable radial ordering matches
@@ -417,6 +419,7 @@ extern "C" void badge_app_enter(const char*n){
  if(am.enabled){alarmEnter(n);return;}
  if(selectedForeground()){m.selectedTouchOpens=m.touchOpens;m.selectedTouchCloses=m.touchCloses;m.selectedSeedCalls=m.seedCalls;assert(m.seedCalls==(m.foregroundApp=="stopwatch"?0u:1u));}
  if(m.caseIndex==19){assert(m.visits<=3&&!strcmp(n,m.visits==2?"springboard":"default"));return;}
+ if(waterfallCase){const char* steps[]={"default","springboard","waterfall","springboard","default"};assert(m.visits<=5&&!strcmp(n,steps[m.visits-1]));return;}
  const char*targets[]={"settings","bringup","calculator","stopwatch","battery","wifi_settings","file_browser"};
  if(!navigationTarget()){assert(m.visits==1&&!strcmp(n,"default"));return;}
  assert(m.visits<=4);assert(!strcmp(n,m.visits==1||m.visits==4?"default":m.visits==2?"springboard":targets[catalogIndex()]));
@@ -441,6 +444,8 @@ extern "C" void badge_app_exit(const char*n){
 }
 int main(int argc,char**argv){
  setvbuf(stdout,nullptr,_IONBF,0);assert(argc==3);m.storeRoot=argv[1];m.caseIndex=std::strtoul(argv[2],nullptr,10);
+ waterfallCase=m.caseIndex==47;
+ if(waterfallCase){const char* index=getenv("BADGE_WATERFALL_CATALOG_INDEX");assert(index&&*index);char* tail=nullptr;auto parsed=std::strtoul(index,&tail,10);assert(tail&&!*tail&&parsed<19);waterfallCatalogIndex=parsed;m.caseIndex=0;}
 #ifdef BADGE_TIME_SERVER_SYNC
  if(m.caseIndex==46){badgeTimeSample.success=true;m.caseIndex=44;}
  badgeTimeSample.allowed=[](){return !m.terminal;};
@@ -536,7 +541,7 @@ int main(int argc,char**argv){
  RiscTest::FileSources files({std::string(argv[1])});RiscBoot::Runtime runtime(boot);running=&runtime;assert(files.bind(runtime));if(!runtime.prepare(argv[1])){fprintf(stderr,"PREPARE %s\n",runtime.error());return 2;}assert(!m.io);bool ran=runtime.run();if(am.enabled){if(wm.enabled&&wm.retainedFault){assert(!ran&&runtime.retained()&&m.terminal&&m.io==m.terminalIo);wifiPass();}if(qm.enabled&&m.caseIndex==37){assert(!ran&&runtime.retained()&&qm.unknown&&m.terminal&&m.io==m.terminalIo);quickPass("unknown preference collect result retains; no later observed preference/service/KV/realtime/radio/display/GPIO/timer callback");}if(m.caseIndex==30){assert(!ran&&runtime.retained()&&m.terminal&&m.io==m.terminalIo&&!m.lightEntries&&!am.timerArms);puts("PASS actual Runtime alarm case=30 unknown realtime result retains invocation; no later I/O, timer, restore or cleanup");std::exit(0);}alarmObserve();fprintf(stderr,"Alarm qualification incomplete case=%u app=%s saved=%u modal=%u timer=%u GPIO=%u error=%s retained=%u\n",m.caseIndex,m.app.c_str(),am.saved,am.visible,am.timerWakes,am.gpioWakes,runtime.error(),unsigned(runtime.retained()));return 5;}if(m.foreground){
   if(m.caseIndex==17){assert(!ran&&runtime.retained()&&m.terminal&&m.io==m.terminalIo&&m.visits==3&&m.lightEntries==1&&!m.restores&&!m.display&&!m.pins[2]&&m.nativeToken&&m.transactions==1&&!m.transactionResumes&&!m.kvWrites&&!m.deepArms);puts("PASS actual Runtime foreground Light retained wake cleanup preserves invocation and dependencies with no later hardware I/O or restore");std::exit(0); /* Retained Runtime deliberately cannot undergo ordinary destructor cleanup. */}
   fprintf(stderr,"Foreground exited before qualification: case=%u app=%s visits=%u light=%u tx=%u restored=%u error=%s retained=%u\n",m.caseIndex,m.app.c_str(),m.visits,m.lightEntries,m.transactions,m.restores,runtime.error(),unsigned(runtime.retained()));return 4;
- }if(m.target==10){assert(!m.qmiWrites&&m.qmi[2]==2&&m.qmi[8]==3&&!runtime.retained());puts("PASS actual Runtime unsupported inherited sensor mode refuses idle qualification with zero sensor writes");return 0;}if(!ran){fprintf(stderr,"RUN error=%s retained=%u\n",runtime.error(),unsigned(runtime.retained()));return 3;}assert(m.visits==(m.caseIndex==19?3u:4u)&&!runtime.retained()&&port.quiescent()&&!m.display&&!m.i2c);if(m.caseIndex==19)puts("BUTTON_RETURN Springboard SHORT -> fresh Home passed");printf("PASS actual Runtime navigation target=%u Home -> Springboard -> selected app -> Home; fresh_visibility=passed native_dark_until_complete=passed physical device untested; peak_app_grants=%zu peak_graph_grants=%zu\n",m.target,m.peakApp,m.peakProviders);
+ }if(m.target==10){assert(!m.qmiWrites&&m.qmi[2]==2&&m.qmi[8]==3&&!runtime.retained());puts("PASS actual Runtime unsupported inherited sensor mode refuses idle qualification with zero sensor writes");return 0;}if(!ran){fprintf(stderr,"RUN error=%s retained=%u\n",runtime.error(),unsigned(runtime.retained()));return 3;}if(waterfallCase){assert(m.visits==5&&m.appExits==5&&!runtime.retained()&&port.quiescent()&&!m.display&&!m.i2c);puts("PASS actual Runtime Waterfall launcher, displayed frame, return and cleanup");return 0;}assert(m.visits==(m.caseIndex==19?3u:4u)&&!runtime.retained()&&port.quiescent()&&!m.display&&!m.i2c);if(m.caseIndex==19)puts("BUTTON_RETURN Springboard SHORT -> fresh Home passed");printf("PASS actual Runtime navigation target=%u Home -> Springboard -> selected app -> Home; fresh_visibility=passed native_dark_until_complete=passed physical device untested; peak_app_grants=%zu peak_graph_grants=%zu\n",m.target,m.peakApp,m.peakProviders);
  if(m.caseIndex==0){
   assert(m.seedCalls==2&&homeValidReads>=3&&lastHomeEpoch>firstHomeEpoch&&firstHomeEpoch>=editedSeed);
   risc_realtime_snapshot_v1 snapshot{};snapshot.struct_size=sizeof(snapshot);

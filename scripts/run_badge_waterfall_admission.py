@@ -112,6 +112,23 @@ def main():
         'physical_verified': False, 'package_sealed': False, 'bootfs_readback': bootfs,
     }, indent=2) + '\n')
 
+    for lane in ('normal', 'sanitized'):
+        run('test_badge_prototype_execution.py',
+            '--runtime', runtime, '--controllers', controllers,
+            '--watch', w / 'watch', '--watch-bringup', w / 'watch-prototype',
+            '--system', w / 'system-prototype', '--system-baseline', w / 'system',
+            '--utilities', w / 'utilities-prototype', '--utilities-baseline', w / 'utilities',
+            '--store', target / 'store', '--case', '47', '--waterfall-shared', a.shared,
+            '--waterfall-canvas-system', a.canvas_system,
+            '--output', out / ('launcher-' + lane + '.json'),
+            *(['--sanitize'] if lane == 'sanitized' else []))
+    (out / 'waterfall-launcher-summary.json').write_text(json.dumps({
+        'host_launcher_execution_verified': True, 'canonical_elf_sha256': receipts['app_elf_sha256'],
+        'host_receipts': {lane: sha(out / ('launcher-' + lane + '.json'))
+                          for lane in ('normal', 'sanitized')},
+        'target_instruction_execution': False, 'physical_verified': False,
+    }, indent=2) + '\n')
+
 
 if __name__ == '__main__':
     main()

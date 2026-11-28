@@ -23,11 +23,20 @@ def verify_native_sdk(record,includes,folder,sources):
 
 def main():
  p=argparse.ArgumentParser(description=__doc__)
+ p.add_argument('--waterfall-shared',type=Path)
+ p.add_argument('--waterfall-canvas-system',type=Path)
  p.add_argument('--home-system',type=Path,help='Exact System source for native alarm Home, separate from prototype applications')
  for n in ['runtime','watch','watch-bringup','controllers','system','system-baseline','utilities','utilities-baseline','store','output']:p.add_argument('--'+n,required=True,type=Path)
  p.add_argument('--compress-rasters',action='store_true',help='Verify and losslessly compress completed per-case PPMs');p.add_argument('--sanitize',action='store_true');p.add_argument('--foreground',action='store_true',help='Also execute returning foreground Light cases from target receipts');p.add_argument('--case',type=int,action='append',dest='cases',help='Run selected case indices for focused diagnosis');a=p.parse_args();a.output.unlink(missing_ok=True)
  roots={n:getattr(a,n.replace('-','_')).resolve() for n in ['runtime','watch','watch-bringup','controllers','system','system-baseline','utilities','utilities-baseline']}
  store=a.store.resolve();target=store.parent;record=json.loads((target/'build.json').read_text());assert record['profile']=='round-prototype';files_enabled=record.get('supported_app_increment',{}).get('files',False)
+ waterfall_index=None
+ if a.waterfall_shared or a.waterfall_canvas_system:
+  assert a.waterfall_shared and a.waterfall_canvas_system and record.get('waterfall_first_install')
+  slots=[i for i,row in enumerate(json.loads((target/'catalog.json').read_text())['apps']) if row['file_name']=='waterfall.elf']
+  assert len(slots)==1 and slots[0]<19
+  waterfall_index=slots[0]
+  assert a.cases==[47], 'Waterfall mode must run its explicit isolated case'
  alarms_enabled=bool(record.get('native_alarms'));clock_edit_authority=bool(record.get('clock_edit_authority'))
  time_server_sync=record.get('time_server_sync',{}).get('enabled',False);assert type(time_server_sync) is bool
  native_wifi_geometry=record.get('native_wifi_geometry',False);assert type(native_wifi_geometry) is bool
@@ -408,6 +417,9 @@ def main():
    service_text=service_text.replace('#include "clock_edit_protocol.inc"','#include '+json.dumps(str(protocol_overlay)))
    service_overlay=out/'alarm-service-ticket-fault.c';service_overlay.write_text(service_text)
    run(['cc','-std=c11',*common,*san,'-fPIC','-shared','-fvisibility=hidden',*service_defines,*service_inc,'-I'+str(service_sources[0].parent),service_overlay,'-o',candidates[0]/'driver.elf'])
+  if waterfall_index is not None:
+   from badge_waterfall_host import stage
+   stage(a.waterfall_shared.resolve(),a.waterfall_canvas_system.resolve(),target,N,host,out,sources,common,san,run)
   host_mapper=stage_runtime_mapper(N,out/'host-mapper')
   sources[str(ROOT/'scripts/badge_host_mapper.py')]=sha(ROOT/'scripts/badge_host_mapper.py')
   sources[str(host_mapper/'esp_dlfcn.h')]=sha(host_mapper/'esp_dlfcn.h')
@@ -416,10 +428,10 @@ def main():
   exe=out/'execute';run(['c++','-std=c++17',*common,*(['-O0'] if a.sanitize else []),*san,'-rdynamic','-DRISC_STAGE_LOGS=1','-DRISC_APP_REQUIREMENT_ROWS=24',*gesture_runtime_defines(record),*(['-DBADGE_PERFORMANCE_CAPTURE=1','-DRISC_PERFORMANCE_TRACE=1'] if native_performance else []),*(['-DBADGE_QUICK_ACTIONS','-DRISC_RUNTIME_PREFERENCE_STORE=1','-DRISC_RUNTIME_ATOMIC_KEY_VALUE=0'] if quick_actions else []),*(['-DBADGE_TIME_SERVER_SYNC=1'] if time_server_sync else []),*(['-DBADGE_WIFI_NATIVE_GEOMETRY'] if native_wifi_geometry else []),*(['-DBADGE_ALARM_NATIVE_GEOMETRY'] if native_alarm_geometry else []),*(['-DBADGE_NATIVE_ALARMS','-DALARM_NATIVE_UTC','-I'+str(U/'lib/Alarm/include')] if alarms_enabled else []),'-I'+str(host_mapper),*['-I'+str(N/x) for x in ['src','sdk/app','sdk/driver','sdk/hardware','lib/ArduinoJson/src','test','test/drivers/stubs','test/realtime_shim','test/retained_wake_shim']],*runtime_sources,ROOT/'tests/badge_prototype_execution.cpp','-ldl',*(['-no-pie'] if a.sanitize else []),'-o',exe])
   total_cases=47 if time_server_sync and native_wifi_geometry else 46 if native_wifi_geometry else 42 if quick_actions else 34 if alarms_enabled else 23 if files_enabled else 21 if a.foreground else 11
   selected_cases=a.cases if a.cases else range(total_cases)
-  assert all(0<=i<total_cases for i in selected_cases)
+  assert all(0<=i<total_cases or (i==47 and waterfall_index is not None) for i in selected_cases)
   for index in selected_cases:
-   r=run([exe,host,str(index)],text=True,capture_output=True,timeout=120,env={**os.environ,'ASAN_OPTIONS':'detect_leaks=0:halt_on_error=1','UBSAN_OPTIONS':'halt_on_error=1','BADGE_SETTINGS_NATIVE_GEOMETRY_EXPECTED':str(int(settings_native_geometry)),'BADGE_PROTOTYPE_RASTERS':str(rasters.resolve()),**({'BADGE_WATCH_SPRINGBOARD':'1'} if records['springboard'].get('watch_native_ui') else {}),'BADGE_PROTOTYPE_NATIVE_SAFE_CONTENT':','.join(native_geometry_names),'BADGE_PROTOTYPE_SAFE_VIEWPORT':','.join(name for name,(_,defs,_) in source_app.items() if '-DPORTABLE_SAFE_VIEWPORT' in defs)})
-   assert ('PASS actual Runtime native WiFi' if index>=42 else 'PASS actual Runtime quick actions' if index>=34 else 'PASS actual Runtime alarm' if index>=23 else 'PASS actual Runtime foreground Light' if 11<=index<19 or index==22 else 'PASS actual Runtime navigation' if index<6 or index in (19,21) else 'PASS actual Runtime unsupported inherited sensor mode' if index==10 else 'PASS actual Runtime Home deep entry') in r.stdout;results.append({'target_index':index,'stdout':r.stdout,'stderr':r.stderr});print(r.stdout[-1000:],flush=True)
+   r=run([exe,host,str(index)],text=True,capture_output=True,timeout=120,env={**os.environ,'ASAN_OPTIONS':'detect_leaks=0:halt_on_error=1','UBSAN_OPTIONS':'halt_on_error=1',**({'BADGE_WATERFALL_CATALOG_INDEX':str(waterfall_index)} if waterfall_index is not None else {}),'BADGE_SETTINGS_NATIVE_GEOMETRY_EXPECTED':str(int(settings_native_geometry)),'BADGE_PROTOTYPE_RASTERS':str(rasters.resolve()),**({'BADGE_WATCH_SPRINGBOARD':'1'} if records['springboard'].get('watch_native_ui') else {}),'BADGE_PROTOTYPE_NATIVE_SAFE_CONTENT':','.join(native_geometry_names),'BADGE_PROTOTYPE_SAFE_VIEWPORT':','.join(name for name,(_,defs,_) in source_app.items() if '-DPORTABLE_SAFE_VIEWPORT' in defs)})
+   assert ('PASS actual Runtime Waterfall launcher' if index==47 else 'PASS actual Runtime native WiFi' if index>=42 else 'PASS actual Runtime quick actions' if index>=34 else 'PASS actual Runtime alarm' if index>=23 else 'PASS actual Runtime foreground Light' if 11<=index<19 or index==22 else 'PASS actual Runtime navigation' if index<6 or index in (19,21) else 'PASS actual Runtime unsupported inherited sensor mode' if index==10 else 'PASS actual Runtime Home deep entry') in r.stdout;results.append({'target_index':index,'stdout':r.stdout,'stderr':r.stderr});print(r.stdout[-1000:],flush=True)
    if a.compress_rasters:compress_rasters(rasters)
    if interaction_trace and index in (6,34,38):
     phases=['quick-modal-begin','quick-modal-done','quick-frame-begin','quick-frame-done'] if index==34 else ['sleep-touch-close','sleep-touch-closed','sleep-scopes-done','sleep-blank-done','sleep-native-ready','sleep-policy-enter']
