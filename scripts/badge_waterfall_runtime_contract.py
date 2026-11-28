@@ -1,5 +1,6 @@
 """Use the exact Core Runtime contract in the recovered Badge launcher host test.
-This adaptation must never be used to build, publish, or flash a field image.
+The host staging layout is not a native source tree. Only the pure three-file
+source derivation is shared with the separately audited native qualifier.
 """
 import json
 import re
@@ -29,7 +30,7 @@ def once(text, before, after):
     return text.replace(before, after, 1)
 
 
-def stage(runtime, contract, destination, inputs):
+def derive(runtime, contract, inputs):
     if (git(runtime, 'rev-parse', 'HEAD') != BASELINE or
             git(runtime, 'rev-parse', 'HEAD^{tree}') != TREE or git(runtime, 'status', '--porcelain')):
         raise ValueError('Expected the exact recovered Badge Runtime tree')
@@ -60,14 +61,18 @@ def stage(runtime, contract, destination, inputs):
     grant = '  bool acquire(const char*,uint32_t,uint64_t,risc_runtime_capability_v1*);'
     base_header = once(base_header, grant, grant + '\n' + declaration)
 
+    return {SDK: (contract / SDK).read_bytes(), CPP: base_cpp.encode(), HEADER: base_header.encode()}
+
+
+def stage(runtime, contract, destination, inputs):
+    sources = derive(runtime, contract, inputs)
     destination.mkdir()
     for name in ('src', 'sdk'):
         shutil.copytree(runtime / name, destination / name, symlinks=True)
     for name in ('lib', 'test'):
         (destination / name).symlink_to(runtime / name, target_is_directory=True)
-    shutil.copyfile(contract / SDK, destination / SDK)
-    (destination / CPP).write_text(base_cpp)
-    (destination / HEADER).write_text(base_header)
+    for name, contents in sources.items():
+        (destination / name).write_bytes(contents)
     receipt = {
         'host_only': True, 'field_image': False,
         'recovered_baseline': BASELINE, 'recovered_tree': TREE, 'core_contract': RUNTIME_CONTRACT,

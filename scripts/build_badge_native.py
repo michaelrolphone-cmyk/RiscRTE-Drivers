@@ -72,6 +72,7 @@ def main():
     p.add_argument('--prototype', action='store_true', help='Select the exact prototype profile and source lock')
     p.add_argument('--quick-actions', action='store_true', help='Select the copied preference broker; requires prototype')
     p.add_argument('--runtime', required=True, type=Path)
+    p.add_argument('--waterfall-contract', type=Path, help='Qualify a separate, offline Waterfall native composite')
     p.add_argument('--idf', required=True, type=Path)
     p.add_argument('--cc', required=True, type=Path)
     p.add_argument('--python', default=sys.executable, type=Path,
@@ -81,12 +82,19 @@ def main():
     if a.quick_actions and not a.prototype:p.error('quick-actions requires prototype')
     runtime, idf, cc, python, out = [getattr(a, name).absolute()
                                     for name in ('runtime', 'idf', 'cc', 'python', 'output')]
-    out.mkdir(parents=True, exist_ok=True)
+    if a.waterfall_contract and (not a.prototype or a.quick_actions):
+        p.error('waterfall-contract requires prototype without quick-actions')
+    out.mkdir(parents=True, exist_ok=not a.waterfall_contract)
     # Clear stale success even when pin/compiler preflight fails.
     (out / 'build-proof.json').unlink(missing_ok=True)
     board, runtime_revision = selected_profile(a.prototype)
     # Preserve the ESP32-S3 frontend symlink: resolving it changes GCC target.
     pinned_checkout(runtime, runtime_revision, 'Runtime')
+    baseline_runtime, composite = runtime, None
+    if a.waterfall_contract:
+        from badge_waterfall_native_source import stage
+        runtime = out / 'runtime-source'
+        composite = stage(baseline_runtime, a.waterfall_contract.absolute(), runtime)
     pinned_checkout(idf, IDF_REVISION, 'ESP-IDF')
     version = output([cc, '--version'])
     if output([cc, '-dumpfullversion']) != '15.2.0' or TOOLCHAIN not in version:
@@ -111,12 +119,21 @@ def main():
          *(['-DRISC_BADGE_QUICK_ACTIONS=' + ('ON' if a.quick_actions else 'OFF')] if a.prototype else [])], out / 'configure.log', env)
     run([cmake, '--build', build, '--', '-j1'], out / 'build.log', env)
     if before != local_sources(board):raise RuntimeError('Native source bytes changed during build')
-    pinned_checkout(runtime,runtime_revision,'Runtime')
+    verify_runtime_source(runtime, runtime_revision, composite)
+    pinned_checkout(baseline_runtime, runtime_revision, 'Runtime baseline')
     pinned_checkout(idf,IDF_REVISION,'ESP-IDF')
-    qualify(runtime, idf, cc, python, out, env, version, before, a.prototype, a.quick_actions)
+    qualify(runtime, idf, cc, python, out, env, version, before, a.prototype, a.quick_actions, composite)
 
 
-def qualify(runtime, idf, cc, python, out, env, version, before, prototype=False, quick_actions=False):
+def verify_runtime_source(runtime, runtime_revision, composite):
+    if composite is None:
+        pinned_checkout(runtime, runtime_revision, 'Runtime')
+    else:
+        from badge_waterfall_native_source import audit
+        audit(runtime)
+
+
+def qualify(runtime, idf, cc, python, out, env, version, before, prototype=False, quick_actions=False, composite=None):
     """Audit a completed link without rebuilding or changing its image bytes."""
     if quick_actions and not prototype:raise ValueError("quick-actions requires prototype")
     board, runtime_revision = selected_profile(prototype)
@@ -127,7 +144,7 @@ def qualify(runtime, idf, cc, python, out, env, version, before, prototype=False
          '--runtime', runtime, *(['--prototype'] if prototype else []),
          *(['--quick-actions'] if quick_actions else [])], out / 'badge-proof.log', env)
     if before != local_sources(board):raise RuntimeError('Native source bytes changed during qualification')
-    pinned_checkout(runtime,runtime_revision,'Runtime')
+    verify_runtime_source(runtime, runtime_revision, composite)
     pinned_checkout(idf,IDF_REVISION,'ESP-IDF')
     report = {
         'runtime_revision': runtime_revision, 'prototype': prototype, 'quick_actions': quick_actions,
@@ -143,6 +160,8 @@ def qualify(runtime, idf, cc, python, out, env, version, before, prototype=False
                       build / 'bootloader/bootloader.bin', build / 'partition_table/partition-table.bin')},
         'limits': 'Native image only; compose and admit the boot store separately. No flash, device access, physical qualification or release.'
     }
+    if composite is not None:
+        report['waterfall_native_composite'] = composite
     (out / 'build-proof.json').write_text(json.dumps(report, indent=2) + '\n')
     print('Pinned Badge native image linked and verified; no hardware qualification.')
     print(out / 'build-proof.json')

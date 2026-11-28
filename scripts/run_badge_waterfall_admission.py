@@ -83,6 +83,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('workspace', 'idf', 'cc', 'output', 'shared', 'canvas-system', 'runtime-contract'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--qualify-native-contract', action='store_true')
     a = parser.parse_args()
     source = qualification_source()
     print('BADGE WATERFALL QUALIFICATION SOURCE ' + json.dumps(source, sort_keys=True), flush=True)
@@ -131,7 +132,7 @@ def main():
         'waterfall': receipts, 'admission_lanes': ['normal', 'sanitized'],
         'launcher_entry_present': True, 'launcher_execution_verified': False,
         'physical_verified': False, 'package_sealed': False, 'bootfs_readback': bootfs,
-    }, indent=2) + '\n')
+    }, indent=2)  + '\n')
 
     for lane in ('normal', 'sanitized'):
         run('test_badge_prototype_execution.py',
@@ -149,6 +150,21 @@ def main():
                           for lane in ('normal', 'sanitized')},
         'target_instruction_execution': False, 'physical_verified': False,
     }, indent=2) + '\n')
+
+    if a.qualify_native_contract:
+        from badge_waterfall_native_source import compare_api
+        composite = out / 'native-waterfall'
+        run('build_badge_native.py', '--prototype', '--runtime', runtime, '--idf', a.idf,
+            '--cc', a.cc, '--python', sys.executable, '--waterfall-contract', a.runtime_contract,
+            '--output', composite)
+        proof = read(composite / 'build-proof.json')
+        linked = compare_api(native_elf, composite / 'build/riscrte_native.elf')
+        (out / 'waterfall-native-contract.json').write_text(json.dumps({
+            **source, 'native_runtime_contract_linked': True, 'canonical_elf_sha256': receipts['app_elf_sha256'],
+            'native_source': proof['waterfall_native_composite'], 'linked': linked,
+            'native_build_proof_sha256': sha(composite / 'build-proof.json'),
+            'physical_verified': False, 'upgrade_verified': False, 'package_sealed': False,
+        }, indent=2) + '\n')
 
 
 if __name__ == '__main__':

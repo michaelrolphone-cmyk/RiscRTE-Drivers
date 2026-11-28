@@ -163,7 +163,7 @@ jobs:
           root="$BADGE_WATERFALL_ROOT"
           python "$root/drivers/scripts/run_badge_waterfall_admission.py" --workspace "$root" \
             --idf "$IDF_PATH" --cc "$(command -v xtensa-esp32s3-elf-gcc)" \
-            --shared "$root/canonical" --canvas-system "$root/shared-canvas" --runtime-contract "$root/runtime-contract" --output "$root/evidence"
+            --shared "$root/canonical" --canvas-system "$root/shared-canvas" --runtime-contract "$root/runtime-contract" --output "$root/evidence" --qualify-native-contract
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -179,5 +179,8 @@ jobs:
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/spiffs-readback/readback.log
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/launcher-*.json
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/waterfall-launcher-summary.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/waterfall-native-contract.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/native-waterfall/build-proof.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/native-waterfall/*proof.log
           if-no-files-found: warn
           retention-days: 30
