@@ -53,10 +53,17 @@ def stage(store, boot, packages, waterfall):
     elf, manifest_path, manifest = waterfall
     app_grants = [grant('ui.canvas.raster', 0), grant('ui.canvas-input', 0),
                   grant('storage.key-value', 1)]
-    if manifest['requires'] != [{'api': 1, 'capability': 'ui.canvas.raster'}] or any(
-            {k: v for k, v in g.items() if k != 'instance_id'}
-            not in manifest['requires'] + manifest.get('optional', []) for g in app_grants):
-        raise ValueError('Unexpected Waterfall capability contract')
+    required = manifest['requires']
+    if required != [{'api': 1, 'capability': 'ui.canvas.raster'}]:
+        raise ValueError('Unexpected Waterfall mandatory capability contract')
+    selected_optional = [{k: v for k, v in row.items() if k != 'instance_id'}
+                         for row in app_grants[1:]]
+    if any(row not in manifest.get('optional', []) for row in selected_optional):
+        raise ValueError('Badge grants exceed the canonical Waterfall contract')
+    # Declarations consume finite Runtime rows independently of granted rows.
+    # Keep only capabilities actually offered to this installation; app bytes
+    # and all identity/presentation/lifecycle fields remain byte-source stable.
+    installed_manifest = {**manifest, 'optional': selected_optional}
     recipes = [
         (packages / 'compact-color', 'scene-profile-compact-color', 'ui.presentation-profile', []),
         (packages / 'canvas-raster', 'canvas-raster', 'ui.canvas.raster',
@@ -98,10 +105,12 @@ def stage(store, boot, packages, waterfall):
         providers[name] = {'elf_sha256': sha(destination / 'driver.elf'),
                            'manifest_sha256': sha(destination / 'manifest.json')}
     shutil.copyfile(elf, store / elf.name)
-    shutil.copyfile(manifest_path, store / identity)
+    (store / identity).write_text(json.dumps(installed_manifest, indent=2, sort_keys=True) + '\n')
     boot['app_capabilities'].append({'manifest': identity, 'grants': app_grants})
     return {'utilities_source': UTILITIES, 'canvas_source': CANVAS_SYSTEM,
-            'app_elf_sha256': sha(store / elf.name), 'manifest_sha256': sha(store / identity),
+            'app_elf_sha256': sha(store / elf.name),
+            'canonical_manifest_sha256': sha(manifest_path),
+            'installed_manifest_sha256': sha(store / identity),
             'providers': providers, 'grants': app_grants, 'device_operations': False}
 
 
