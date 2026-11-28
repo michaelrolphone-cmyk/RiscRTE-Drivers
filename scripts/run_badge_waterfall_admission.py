@@ -79,6 +79,46 @@ def verify_bootfs(idf, target, native, out, staged):
                 'physical_device_operations': 0, 'image_exported': False}
 
 
+def stage_trial_inputs(out, native, composite, baseline, target, prior, after, changed, proof, source):
+    """Export only qualified inputs. This is not an install or an upgrade package."""
+    trial = out / 'trial-inputs'
+    trial.mkdir()
+    factory = composite / 'build/riscrte_native.bin'
+    candidate_table = composite / 'build/partition_table/partition-table.bin'
+    stock_table = native / 'build/partition_table/partition-table.bin'
+    artifacts = proof['artifacts']
+    if sha(factory) != artifacts['riscrte_native.bin']['sha256'] or not 0 < factory.stat().st_size <= 0x300000:
+        raise ValueError('Native candidate bytes differ from the qualified build')
+    if sha(candidate_table) != sha(stock_table):
+        raise ValueError('Candidate attempts to change the prototype partition layout')
+    shutil.copyfile(factory, trial / 'factory-candidate.bin')
+    if sha(trial / 'factory-candidate.bin') != sha(factory):
+        raise ValueError('Copied factory candidate drift')
+    for key in sorted(changed):
+        original, destination = target / 'store' / key, trial / 'store-delta' / key
+        if prior.get(key) is not None and sha(baseline / 'store' / key) != prior[key]['sha256']:
+            raise ValueError('Expected exact replaced baseline bytes: ' + key)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(original, destination)
+        if sha(destination) != after[key]['sha256'] or destination.stat().st_size != after[key]['bytes']:
+            raise ValueError('Offline BootFS delta copy drift: ' + key)
+    (trial / 'inputs.json').write_text(json.dumps({
+        **source, 'schema': 1, 'purpose': 'Offline trial preparation inputs only; do not flash',
+        'installable': False, 'physical_verified': False, 'upgrade_verified': False,
+        'candidate_factory': artifacts['riscrte_native.bin'],
+        'reference_partition_table_sha256': sha(stock_table),
+        'valid_layout_requires_observed_installed_table': True,
+        'stock_factory_binary_sha256': sha(native / 'build/riscrte_native.bin'),
+        'stock_store': prior, 'qualified_store': after,
+        'bootfs_delta': {key: {'before': prior.get(key), 'after': after[key]} for key in sorted(changed)},
+        'required_before_trial': [
+            'Identify the exact installed partition table, factory and BootFS',
+            'Preserve and verify installed factory and BootFS backups',
+            'Prove scoped delta compatibility, protected-region preservation, and recovery on copies',
+        ],
+    }, indent=2) + '\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('workspace', 'idf', 'cc', 'output', 'shared', 'canvas-system', 'runtime-contract'):
@@ -165,6 +205,7 @@ def main():
             'native_build_proof_sha256': sha(composite / 'build-proof.json'),
             'physical_verified': False, 'upgrade_verified': False, 'package_sealed': False,
         }, indent=2) + '\n')
+        stage_trial_inputs(out, native, composite, baseline, target, prior, after, actual, proof, source)
 
 
 if __name__ == '__main__':

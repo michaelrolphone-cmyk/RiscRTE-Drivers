@@ -184,3 +184,10 @@ jobs:
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/native-waterfall/*proof.log
           if-no-files-found: warn
           retention-days: 30
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: badge-waterfall-offline-inputs-not-an-installer-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ env.BADGE_WATERFALL_ROOT }}/evidence/trial-inputs/
+          if-no-files-found: error
+          retention-days: 14
