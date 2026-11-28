@@ -22,6 +22,26 @@ def stage(shared, producer, target, runtime, store, scratch, inputs, common, san
         track(name, digest)
     track(shared / 'build.json')
     track(Path(__file__))
+    def observe_returns(text, start, end, returned, label):
+        if text.count(start) != 1:
+            raise ValueError('Ambiguous Waterfall observation anchor: ' + start)
+        first = text.index(start) + len(start)
+        last = text.index(end, first)
+        original = text[first:last]
+        if returned not in original:
+            raise ValueError('No Waterfall return guard in ' + label)
+        # Observe only a branch that already returned; evaluate no Runtime,
+        # display or provider expression a second time.
+        observed = original.replace(returned, (
+            'do { fprintf(stderr,"WATERFALL_ENTRY_REFUSED %s %s:%d\\n",'
+            + json.dumps(label) + ',__FILE__,__LINE__); ' + returned + ' } while (0);'))
+        return text[:first] + observed + text[last:]
+
+    def observed_file(path, original, content):
+        path.write_text('#line 1 ' + json.dumps(str(original)) + '\n' + content)
+        track(path)
+        return path
+
     ingredients = []
     for i, original in enumerate(receipt['commands']):
         if '-c' not in original:
@@ -42,10 +62,22 @@ def stage(shared, producer, target, runtime, store, scratch, inputs, common, san
                     'return -1;',
                     'return (fprintf(stderr,"WATERFALL_INIT_REFUSED %s:%d\\n",__FILE__,__LINE__),-1);')
                 if basename == 'adapter.c':
-                    observed = '#include <stdio.h>\n' + observed
-                (adapter / basename).write_text('#line 1 ' + json.dumps(str(original_input)) + '\n' + observed)
-                track(adapter / basename)
+                    observed = observe_returns(observed, 'bool portable_sdr_lifecycle_start(void) {',
+                                               '\n}\n', 'return false;', 'lifecycle')
+                    observed = '#include <stdio.h>\n#line 1 ' + json.dumps(str(original_input)) + '\n' + observed
+                    (adapter / basename).write_text(observed)
+                    track(adapter / basename)
+                else:
+                    observed_file(adapter / basename, original_input, observed)
             source = adapter / 'adapter.c'
+        if source.name == 'waterfall.c':
+            application = track(source.with_name('rf_application.inc'))
+            observed = observe_returns(application.read_text(), '\nvoid app_main(void){',
+                                       '\n waterfall_log("SDR app enter");', 'return;', 'application')
+            entry_dir = scratch / 'waterfall-entry-observed'
+            entry_dir.mkdir()
+            observed_file(entry_dir / application.name, application, observed)
+            source = observed_file(entry_dir / source.name, source, source.read_text())
         flags = []
         args = iter(original[1:])
         for arg in args:
