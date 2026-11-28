@@ -70,12 +70,19 @@ def verify_bootfs(idf, target, native, out, staged):
         spiffs = package / 'bootfs.bin'
         spiffs.write_bytes(image)
         run('verify_badge_spiffs.py', '--idf', idf, '--package', package, '--output', evidence)
+        extracted = out / 'spiffs-extraction'
+        run('verify_badge_spiffs.py', '--idf', idf, '--extract-image', spiffs,
+            '--sdkconfig', package / 'sdkconfig.json', '--output', extracted)
+        independent = read(extracted / 'extraction.json')
+        if independent['image_sha256'] != sha(spiffs) or independent['store_files'] != staged:
+            raise ValueError('Blind BootFS extraction differs from the verified source inventory')
         result = read(evidence / 'readback.json')
         if result.get('write_calls') != 0 or result.get('files') != len(names):
             raise ValueError('Missing full read-only BOOTFS verification')
         return {'sha256': sha(spiffs), 'capacity_bytes': capacity,
                 'spiffsgen_sha256': sha(tool), 'files': len(names),
                 'readback_receipt_sha256': sha(evidence / 'readback.json'),
+                'blind_extraction_receipt_sha256': sha(extracted / 'extraction.json'),
                 'physical_device_operations': 0, 'image_exported': False}
 
 

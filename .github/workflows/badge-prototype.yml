@@ -177,6 +177,7 @@ jobs:
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/admission-*/admission.json
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/spiffs-readback/readback.json
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/spiffs-readback/readback.log
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/spiffs-extraction/extraction.json
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/launcher-*.json
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/waterfall-launcher-summary.json
             ${{ env.BADGE_WATERFALL_ROOT }}/evidence/waterfall-native-contract.json
