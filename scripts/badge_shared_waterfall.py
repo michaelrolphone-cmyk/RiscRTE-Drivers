@@ -3,6 +3,10 @@ import hashlib
 import json
 import shutil
 import subprocess
+import os
+import sys
+import tempfile
+from pathlib import Path
 
 UTILITIES = 'd99eedb6e1358bd5f5a8e2dd975296f603b5e2a9'
 CANVAS_SYSTEM = '710b200021b983ea55eb86a6fbddbbf5ce10a984'
@@ -45,7 +49,7 @@ def grant(capability, instance):
     return {'capability': capability, 'api': 1, 'instance_id': instance}
 
 
-def stage(store, boot, canvas, scene, waterfall):
+def stage(store, boot, packages, waterfall):
     elf, manifest_path, manifest = waterfall
     app_grants = [grant('ui.canvas.raster', 0), grant('ui.canvas-input', 0),
                   grant('storage.key-value', 1)]
@@ -54,10 +58,10 @@ def stage(store, boot, canvas, scene, waterfall):
             not in manifest['requires'] + manifest.get('optional', []) for g in app_grants):
         raise ValueError('Unexpected Waterfall capability contract')
     recipes = [
-        (scene / 'compact-color', 'scene-profile-compact-color', 'ui.presentation-profile', []),
-        (canvas / 'canvas-raster', 'canvas-raster', 'ui.canvas.raster',
+        (packages / 'compact-color', 'scene-profile-compact-color', 'ui.presentation-profile', []),
+        (packages / 'canvas-raster', 'canvas-raster', 'ui.canvas.raster',
          [grant('display.output', 5), grant('ui.presentation-profile', 0)]),
-        (canvas / 'canvas-input', 'canvas-input', 'ui.canvas-input',
+        (packages / 'canvas-input', 'canvas-input', 'ui.canvas-input',
          [grant('ui.canvas.raster', 0), grant('input.touch.raw', 6), grant('input.navigation', 0)]),
     ]
     identity = 'waterfall.json'
@@ -99,3 +103,46 @@ def stage(store, boot, canvas, scene, waterfall):
     return {'utilities_source': UTILITIES, 'canvas_source': CANVAS_SYSTEM,
             'app_elf_sha256': sha(store / elf.name), 'manifest_sha256': sha(store / identity),
             'providers': providers, 'grants': app_grants, 'device_operations': False}
+
+
+def build_providers(producer, runtime, compiler, output):
+    """Use the pinned common SDK, link and validate only the three selected providers."""
+    if output.exists():
+        raise FileExistsError(output)
+    sys.path.insert(0, str(producer / 'scripts'))
+    try:
+        from scene_build import build
+        from scene_sdk import stage_sdk
+        services = producer / 'Services'
+        division = [producer / 'lib/NativeApps/src' / name for name in
+                    ('UnsignedDivisionCompat.c', 'SignedDivisionCompat.c')]
+        canvas = services / 'canvas_host'
+        inputs = services / 'canvas_input'
+        profile = services / 'scene_profile'
+        recipes = [
+            ('canvas-raster', canvas / 'manifest-raster.json', [canvas / 'host.c', *division],
+             ['-DRISC_CANVAS_RASTER_PROVIDER'], True),
+            ('canvas-input', inputs / 'manifest.json', [inputs / 'input.c', *division], [], False),
+            ('compact-color', profile / 'compact-color.json', [profile / 'profile.c'],
+             ['-DSCENE_PROFILE_ID="scene-profile-compact-color"'], False),
+        ]
+        with tempfile.TemporaryDirectory(prefix='badge-waterfall-sdk-') as temporary:
+            tmp = Path(temporary)
+            include = stage_sdk(runtime, producer, tmp)
+            validator = tmp / 'validate-elf'
+            loader = producer / 'lib/elf_loader'
+            tests = producer / 'test/native_apps'
+            subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-Wall', '-Wextra', '-Werror',
+                            '-I' + str(tests / 'stubs'), '-I' + str(loader / 'include'),
+                            str(loader / 'src/esp_elf_validate.c'), str(tests / 'validate_test.c'),
+                            '-o', str(validator)], check=True)
+            for name, manifest, sources, flags, normalize in recipes:
+                def make(destination):
+                    return build(compiler, include, destination, read(manifest), sources, flags,
+                                 normalize_relocations=normalize)
+                receipt = make(output / name)
+                if receipt['sha256'] != make(tmp / 'repeat' / name)['sha256']:
+                    raise ValueError('Repeated package differs: ' + name)
+                subprocess.run([str(validator), str(output / name / 'driver.elf')], check=True)
+    finally:
+        sys.path.pop(0)

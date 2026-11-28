@@ -293,10 +293,9 @@ def main():
  qualify_sleep_defaults(home_record,settings_record,a.idle_seconds)
  qualify_sleep_timer_controls(settings_record)
  if waterfall:
-  producer=a.waterfall_canvas_system.resolve()/'scripts'
-  cmd(sys.executable,producer/'build_canvas_services.py','--runtime',roots['runtime'],'--output',out/'waterfall-canvas')
-  cmd(sys.executable,producer/'build_scene_services.py','--runtime',roots['runtime'],'--output',out/'waterfall-scene')
-  waterfall_receipt=badge_shared_waterfall.stage(store,boot,out/'waterfall-canvas',out/'waterfall-scene',waterfall)
+  canvas=out/'waterfall-providers'
+  badge_shared_waterfall.build_providers(a.waterfall_canvas_system.resolve(),roots['runtime'],a.cc,canvas)
+  waterfall_receipt=badge_shared_waterfall.stage(store,boot,canvas,waterfall)
  write(store/'boot.json',boot)
  write(out/'APPLICATION-INVENTORY.json',collect_app_inventory(roots['system'],roots['utilities'],roots['controllers'],store,out/'catalog.json',roots.get('productivity')))
  if sha(store/'default.elf')!=sha(out/'shared-home/default.elf'):raise ValueError('Home byte identity changed')
