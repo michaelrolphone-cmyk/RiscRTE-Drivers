@@ -135,7 +135,8 @@ jobs:
           fetch_exact() {
             local directory="$1" repository="$2" pin="$3"
             git init --quiet "$directory"
-            git -C "$directory" fetch --no-tags --depth=1 "https://github.com/$repository.git" "$pin"
+            git -C "$directory" remote add origin "https://github.com/$repository.git"
+            git -C "$directory" fetch --no-tags --depth=1 origin "$pin"
             git -C "$directory" checkout --quiet --detach FETCH_HEAD
             test "$(git -C "$directory" rev-parse HEAD)" = "$pin"
           }
