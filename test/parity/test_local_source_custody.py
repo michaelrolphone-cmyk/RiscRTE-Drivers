@@ -37,7 +37,18 @@ class LocalCustodyTests(unittest.TestCase):
     def test_all_records_match_actual_bytes_and_immutable_provenance(self):
         rows, errors = self.audit()
         self.assertEqual(errors, [])
-        self.assertEqual(len(rows), 9)
+        self.assertCountEqual((r['path'] for r in rows),
+                              (e['path'] for e in self.custody['sources']))
+        badge_origin = 'a45497f5df164ace12e3b56b615a3eaa76581f2c'
+        badge_paths = [
+            'axp2101_observer', 'axp2101_power_key', 'gpio_key_sleep',
+            'power_key_navigation', 'qmi8658_accel', 'qmi8658_idle',
+            'time_sample', 'wake_key_filter',
+        ]
+        self.assertCountEqual(
+            (e['path'] for e in self.custody['sources']
+             if e['provenance']['commit'] == badge_origin),
+            ('Drivers/' + path for path in badge_paths))
         for entry in self.custody['sources']:
             p = entry['provenance']
             recorded = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', p['commit'] + ':' + p['path']], text=True).strip()

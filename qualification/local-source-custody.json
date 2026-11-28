@@ -105,6 +105,90 @@
       },
       "id": "time-sample",
       "version": "0.1.0"
+    },
+    {
+      "path": "Drivers/axp2101_observer",
+      "kind": "adapter",
+      "tree_sha": "0b6f61b0a70349dfed45e4d72b2f24ed55c61770",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a45497f5df164ace12e3b56b615a3eaa76581f2c",
+        "path": "Drivers/axp2101_observer"
+      },
+      "id": "axp2101-observer",
+      "version": "0.1.0"
+    },
+    {
+      "path": "Drivers/axp2101_power_key",
+      "kind": "adapter",
+      "tree_sha": "18c6d5b678fa398fe98c9162ebb7cc44b8c40347",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a45497f5df164ace12e3b56b615a3eaa76581f2c",
+        "path": "Drivers/axp2101_power_key"
+      },
+      "id": "axp2101-power-key",
+      "version": "0.1.0"
+    },
+    {
+      "path": "Drivers/gpio_key_sleep",
+      "kind": "adapter",
+      "tree_sha": "0858b744d6f84897a1a560ef44d27bdc7cac5770",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a45497f5df164ace12e3b56b615a3eaa76581f2c",
+        "path": "Drivers/gpio_key_sleep"
+      },
+      "id": "gpio-key-sleep",
+      "version": "0.1.0"
+    },
+    {
+      "path": "Drivers/power_key_navigation",
+      "kind": "adapter",
+      "tree_sha": "d84285f361ca36251384df4b71ef083f266a44b0",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a45497f5df164ace12e3b56b615a3eaa76581f2c",
+        "path": "Drivers/power_key_navigation"
+      },
+      "id": "power-key-navigation",
+      "version": "0.1.0"
+    },
+    {
+      "path": "Drivers/qmi8658_accel",
+      "kind": "adapter",
+      "tree_sha": "3a40a63bb3172bf282a8025aa6da031822c1db7b",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a45497f5df164ace12e3b56b615a3eaa76581f2c",
+        "path": "Drivers/qmi8658_accel"
+      },
+      "id": "qmi8658-accel",
+      "version": "0.1.0"
+    },
+    {
+      "path": "Drivers/qmi8658_idle",
+      "kind": "adapter",
+      "tree_sha": "0fa5d4f47588a3ff9d2ca49ce696e1ee3142537f",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a45497f5df164ace12e3b56b615a3eaa76581f2c",
+        "path": "Drivers/qmi8658_idle"
+      },
+      "id": "qmi8658-idle",
+      "version": "0.1.0"
+    },
+    {
+      "path": "Drivers/wake_key_filter",
+      "kind": "adapter",
+      "tree_sha": "b6e1a8de32aba0935b6c959e81df82f1a7778826",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a45497f5df164ace12e3b56b615a3eaa76581f2c",
+        "path": "Drivers/wake_key_filter"
+      },
+      "id": "wake-key-filter",
+      "version": "0.1.0"
     }
   ]
 }
