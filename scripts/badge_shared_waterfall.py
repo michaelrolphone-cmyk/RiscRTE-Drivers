@@ -10,6 +10,7 @@ from pathlib import Path
 
 UTILITIES = 'cdd41254871efe21222c95fbdef70e8e609dea64'
 RUNTIME_CONTRACT = 'e5ee871ea647a6718651a983d76985f67d10db75'
+CANONICAL_CANVAS = '710b200021b983ea55eb86a6fbddbbf5ce10a984'
 CANVAS_SYSTEM = '9bcf0ac8c674da147c369d6eecc9b8d7f383b5bd'
 ELF_SHA = '0c25b83b29fa6b5eb5b05522b6e0f4103b882a3f385ba498556e39e3c2ef78b6'
 MANIFEST_BLOB = '1504d51cd2aee2961da371b9b68ff459a9ade847'
@@ -32,7 +33,10 @@ def inputs(shared, canvas_system):
     meta = read(shared / 'build.json')
     if (meta.get('source'), meta.get('sha256'), meta.get('manifest_sha256')) != (UTILITIES, ELF_SHA, sha(manifest)):
         raise ValueError('Expected exact canonical Waterfall build receipt')
-    if meta.get('source_pins', {}).get('runtime_contract') != RUNTIME_CONTRACT:
+    pins = meta.get('source_pins', {})
+    if pins.get('canvas_system') != CANONICAL_CANVAS:
+        raise ValueError('Expected the canonical app-header source')
+    if pins.get('runtime_contract') != RUNTIME_CONTRACT:
         raise ValueError('Expected the qualified Runtime contract SDK')
     raw = manifest.read_bytes()
     git_blob = hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
@@ -112,6 +116,7 @@ def stage(store, boot, packages, waterfall):
     (store / identity).write_text(json.dumps(installed_manifest, indent=2, sort_keys=True) + '\n')
     boot['app_capabilities'].append({'manifest': identity, 'grants': app_grants})
     return {'utilities_source': UTILITIES, 'canvas_source': CANVAS_SYSTEM,
+            'canonical_canvas_source': CANONICAL_CANVAS,
             'app_elf_sha256': sha(store / elf.name),
             'canonical_manifest_sha256': sha(manifest_path),
             'installed_manifest_sha256': sha(store / identity),
