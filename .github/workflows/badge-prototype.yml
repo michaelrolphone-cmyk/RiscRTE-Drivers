@@ -146,7 +146,7 @@ jobs:
           fetch_exact "$root/shared-utils" "$owner/RiscRTE-Utilities" cdd41254871efe21222c95fbdef70e8e609dea64
           fetch_exact "$root/runtime-contract" "$owner/RiscRTE" e5ee871ea647a6718651a983d76985f67d10db75
           fetch_exact "$root/shared-system" "$owner/RiscRTE-System-Apps" 96742a20af660808cae6cd3a36eadd12a83a460f
-          fetch_exact "$root/shared-canvas" "$owner/RiscRTE-System-Apps" 710b200021b983ea55eb86a6fbddbbf5ce10a984
+          fetch_exact "$root/shared-canvas" "$owner/RiscRTE-System-Apps" 9bcf0ac8c674da147c369d6eecc9b8d7f383b5bd
           fetch_exact "$root/shared-runtime" "$owner/RiscRTE" 712ecc3f894dba99d9c9638941778a82f5856b97
           fetch_exact "$root/shared-watch" "$owner/RiscRTE-Watch" 6e82fdcaec0b73ed700d2104cfb4d94f011c19d4
           curl --fail --location --retry 3 -o "$root/compiler.tar.xz" https://github.com/espressif/crosstool-NG/releases/download/esp-15.2.0_20251204/xtensa-esp-elf-15.2.0_20251204-x86_64-linux-gnu.tar.xz
