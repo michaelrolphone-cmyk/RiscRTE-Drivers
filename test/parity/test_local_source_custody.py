@@ -127,11 +127,18 @@ class LocalCustodyTests(unittest.TestCase):
                 parity.unique(released['drivers'],'released'),snap['pins']['master'],snap['pins']['release-index']]
         before=parity.validate(*args);after=parity.validate(*args,self.custody)
         removed={'untracked local source directory: '+e['path'].split('/')[1] for e in self.custody['sources']}
-        self.assertEqual(Counter(after['errors']),Counter(before['errors'])-Counter(removed))
+        before_errors, after_errors = Counter(before['errors']), Counter(after['errors'])
+        self.assertEqual(len(removed), len(self.custody['sources']))
+        for label in removed:
+            self.assertEqual(before_errors[label], 1, label)
+            self.assertEqual(after_errors[label], 0, label)
+        self.assertEqual(after_errors + Counter(removed), before_errors)
         self.assertEqual(before['drivers'],after['drivers'])
-        self.assertEqual(len(before['errors']),74)
-        self.assertEqual(len(after['errors']),65)
-        self.assertIn('original driver custody mismatch: ble-sensors',after['errors'])
+        self.assertIn('original driver custody mismatch: ble-sensors',after_errors)
+        self.assertNotIn('original driver custody mismatch: cst9217-touch',after_errors)
+        cst = next(row for row in after['drivers'] if row['id'] == 'cst9217-touch')
+        self.assertEqual(cst['state'], 'original-experimental')
+        self.assertIsNone(cst['upstream_tree'])
         self.assertEqual({p:(ROOT/p).read_bytes() for p in paths},before_bytes)
 
     def test_unknown_sibling_still_untracked(self):
