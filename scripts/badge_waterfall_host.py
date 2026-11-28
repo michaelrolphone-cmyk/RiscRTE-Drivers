@@ -2,12 +2,12 @@
 import json
 from pathlib import Path
 import sys
-from badge_shared_waterfall import CANVAS_SYSTEM, ELF_SHA, UTILITIES, sha, read
+from badge_shared_waterfall import CANONICAL_CANVAS, ELF_SHA, UTILITIES, sha, read
 
 
 def stage(shared, producer, target, runtime, store, scratch, inputs, common, sanitizer, run):
     receipt = read(shared / 'build.json')
-    if receipt['source'] != UTILITIES or receipt['source_pins']['canvas_system'] != CANVAS_SYSTEM:
+    if receipt['source'] != UTILITIES or receipt['source_pins']['canvas_system'] != CANONICAL_CANVAS:
         raise ValueError('Unexpected canonical source selection')
     if sha(shared / 'waterfall.elf') != ELF_SHA or sha(store / 'waterfall.elf') != ELF_SHA:
         raise ValueError('Waterfall ELF does not match admitted shared bytes')
