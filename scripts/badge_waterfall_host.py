@@ -42,6 +42,11 @@ def stage(shared, producer, target, runtime, store, scratch, inputs, common, san
         track(path)
         return path
 
+    def insert_observation(text, anchor, observation):
+        if text.count(anchor) != 1:
+            raise ValueError('Ambiguous Waterfall input observation anchor: ' + anchor)
+        return text.replace(anchor, anchor + observation, 1)
+
     ingredients = []
     for i, original in enumerate(receipt['commands']):
         if '-c' not in original:
@@ -69,6 +74,16 @@ def stage(shared, producer, target, runtime, store, scratch, inputs, common, san
                     track(adapter / basename)
                 else:
                     observed_file(adapter / basename, original_input, observed)
+            matches = [Path(p) for p in receipt['dependencies']
+                       if Path(p).name == 'rf_capability_canvas_adapter.inc']
+            if len(matches) != 1:
+                raise ValueError('Expected exact Waterfall canvas adapter source')
+            canvas_adapter = track(matches[0])
+            observed = insert_observation(canvas_adapter.read_text(),
+                ' int status=rf_canvas_input_open(&rf_canvas);',
+                '\n fprintf(stderr,"BADGE_CANVAS_OPEN status=%d active=%d owned=%d\\n",'
+                'status,rf_canvas.input_active,rf_canvas.input_owned);')
+            observed_file(adapter / canvas_adapter.name, canvas_adapter, observed)
             source = adapter / 'adapter.c'
         if source.name == 'waterfall.c':
             application = track(source.with_name('rf_application.inc'))
@@ -114,8 +129,38 @@ def stage(shared, producer, target, runtime, store, scratch, inputs, common, san
             for name, digest in recipe['sdk_sha256'].items():
                 track(include / name, digest)
             track(provider / 'build.json')
+            source = track(source)
+            extra = []
+            if install == 'canvas-raster':
+                originals = source.parent
+                trace = scratch / 'waterfall-raster-observed'
+                trace.mkdir()
+                header = track(originals / 'canvas_provider.h')
+                next_start = 'static int32_t canvas_provider_next(void*ctx,uint64_t s,risc_canvas_event_v1*out){'
+                original = header.read_text()
+                if original.count(next_start) != 1:
+                    raise ValueError('Missing unique Canvas next entry')
+                # Recursive gap handling stays in the original implementation.
+                original = original.replace(next_start,
+                    'static int32_t canvas_provider_next_impl(void*ctx,uint64_t s,risc_canvas_event_v1*out){')
+                original = original.replace('return canvas_provider_next(ctx,s,out);',
+                                            'return canvas_provider_next_impl(ctx,s,out);')
+                anchor = '\nstatic int32_t canvas_provider_present'
+                if original.count(anchor) != 1:
+                    raise ValueError('Missing unique Canvas present entry')
+                wrapper = ('\n' + next_start + '\n'
+                    ' canvas_provider*p=ctx;static unsigned calls;'
+                    ' int32_t rc=canvas_provider_next_impl(ctx,s,out);\n'
+                    ' if(++calls<=8 || !(calls%256))'
+                    ' fprintf(stderr,"BADGE_CANVAS_NEXT calls=%u rc=%d bound=%d touch=%d nav=%d gap=%d sent=%d kind=%u\\n",'
+                    'calls,rc,p->companion_bound,p->touch!=NULL,p->navigation!=NULL,p->input_gap,p->gap_emitted,'
+                    'rc==RISC_CANVAS_OK?(unsigned)out->kind:0u);\n return rc;\n}\n')
+                observed_file(trace / header.name, header,
+                              original.replace(anchor, wrapper + anchor, 1))
+                source = observed_file(trace / source.name, source, '#include <stdio.h>\n' + source.read_text())
+                extra = ['-I' + str(originals)]
             run(['cc', '-std=c11', *common, *sanitizer, '-fPIC', '-shared', '-fvisibility=hidden',
-                 '-I' + str(include), *recipe['defines'], track(source),
+                 '-I' + str(include), *extra, *recipe['defines'], source,
                  '-o', store / install / 'driver.elf'])
     finally:
         sys.path.pop(0)

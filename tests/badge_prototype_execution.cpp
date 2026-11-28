@@ -121,7 +121,15 @@ RiscBoot::Runtime* running;
 bool owner(){return true;}
 uint64_t now(){return m.ms;}
 static bool waterfallCase=false,waterfallFrameObserved=false,waterfallExitPressed=false,waterfallExitReleased=false;
-static unsigned waterfallCatalogIndex=0;
+static unsigned waterfallCatalogIndex=0, waterfallReports=0;
+static unsigned long long waterfallFirstRead=0,waterfallLastRead=0;
+static void waterfallInputSummary(){
+ if(waterfallCase&&m.app=="waterfall")
+  fprintf(stderr,"BADGE_WATERFALL_INPUT reads=%u first_ms=%llu last_ms=%llu elapsed_ms=%llu visible=%u down=%u up=%u\n",
+   waterfallReports,waterfallFirstRead,waterfallLastRead,
+   static_cast<unsigned long long>(m.ms-m.entered),
+   unsigned(waterfallFrameObserved),unsigned(waterfallExitPressed),unsigned(waterfallExitReleased));
+}
 bool navigationTarget(){if(waterfallCase)return true;return m.target<6||m.target==21;}
 unsigned catalogIndex(){if(waterfallCase)return waterfallCatalogIndex;return am.enabled?alarmCatalog():m.target==21?6:m.target;}
 bool selectedForeground(){return m.foreground&&m.app==m.foregroundApp;}
@@ -165,7 +173,7 @@ static void foregroundComplete(){
  std::exit(0);
 }
 static void fixtureBoundaryObserve();
-void delay(uint32_t ms){assert(!m.terminal);assert(ms<=5000);m.ms+=ms;assert(m.ms<(am.enabled?2000000:m.foreground?200000:badge_fixture_home_watchdog_ms()));fixtureBoundaryObserve();}
+void delay(uint32_t ms){assert(!m.terminal);assert(ms<=5000);m.ms+=ms;if(m.ms>=(am.enabled?2000000:m.foreground?200000:badge_fixture_home_watchdog_ms()))waterfallInputSummary();assert(m.ms<(am.enabled?2000000:m.foreground?200000:badge_fixture_home_watchdog_ms()));fixtureBoundaryObserve();}
 
 
 
@@ -236,6 +244,10 @@ bool i2cTransfer(uint8_t physical,uint8_t address,const uint8_t* tx,size_t tn,ui
     if(m.reg==0xd1fc||m.reg==0xd204){assert(rn==4);memset(rx,0,rn);return true;}
     assert(m.reg==0xd000&&rn==10);++m.touchReads;fixtureBoundaryObserve();memset(rx,0,rn);rx[6]=0xab;
     const auto age=m.ms-m.entered;bool down=false;unsigned x=233,y=233;
+    if(waterfallCase&&m.app=="waterfall"){
+     if(!waterfallReports++)waterfallFirstRead=age;
+     waterfallLastRead=age;
+    }
     if(!am.enabled&&navigationTarget()&&m.app=="default"&&m.visits==1){down=age>=1600&&age<1900;x=age<1750?310:100;y=179;}
     if((!am.enabled||m.caseIndex==28)&&m.app=="settings"&&!m.foreground){
         if(age>=1100&&age<1260){down=true;badgeSettingsTap(BS_ROOT_TIME,x,y);}
@@ -438,6 +450,7 @@ extern "C" void badge_app_enter(const char*n){
 }
 extern "C" void badge_app_exit(const char*n){
  if(am.enabled){alarmExit(n);return;}
+ waterfallInputSummary();
  if(navigationTarget()){
   if(!m.appVisible){
    fprintf(stderr,"BADGE_VISIBILITY_FAILURE app=%s case=%u elapsed_ms=%llu opens=%u closes=%u rows=%u frames=%u open=%d complete=%d next_row=%u level=%u requested=%u content=%d\n",
