@@ -9,19 +9,32 @@ CST_ENTRY = {'id': 'cst9217-touch', 'version': '0.1.0',
              'source_path': 'Drivers/cst9217_touch',
              'source_tree_sha': 'faf5ab8b6aee6bcc7ccb028bde881f5f5be3e9cf'}
 
+# The 0.2.0 source is the exact experimental tree from 864b076e. Rewind
+# only its original-driver row when checking the immutable 0.1.0 snapshot.
+BLE_INDEX = 2
+BLE_HISTORICAL = {'id': 'ble-sensors', 'version': '0.1.0',
+                  'source_path': 'Drivers/ble_sensors',
+                  'source_tree_sha': 'a190629bc6beada053596d8950716e9a15a08b10'}
+BLE_CURRENT = {'id': 'ble-sensors', 'version': '0.2.0',
+               'source_path': 'Drivers/ble_sensors',
+               'source_tree_sha': '62b13153c7764f6ae49b077f870160a0976a0ce3'}
+
 def preserved_bytes(path, data):
     if path != 'manifest/released-drivers.json':
         return data
     inventory = json.loads(data)
     if not inventory.get('original_drivers') or inventory['original_drivers'][-1] != CST_ENTRY:
         raise ValueError('missing or changed exact CST9217 inventory addition')
-    # Use the pinned entry's field order too; dict equality alone would let a
-    # reordered addition disappear before the historical-byte comparison.
+    if len(inventory['original_drivers']) <= BLE_INDEX + 1 or inventory['original_drivers'][BLE_INDEX] != BLE_CURRENT:
+        raise ValueError('missing or changed exact BLE sensors inventory update')
+    # Enforce both pinned field orders before reconstructing historical bytes.
     inventory['original_drivers'][-1] = CST_ENTRY
+    inventory['original_drivers'][BLE_INDEX] = BLE_CURRENT
     # Reject formatting drift as well as any extra fields, duplicate entries or edits.
     if (json.dumps(inventory, indent=2)+'\n').encode() != data:
         raise ValueError('inventory serialization drift')
     inventory['original_drivers'].pop()
+    inventory['original_drivers'][BLE_INDEX] = BLE_HISTORICAL
     return (json.dumps(inventory, indent=2)+'\n').encode()
 
 def verify_preserved_board_roots(root, baseline):

@@ -145,7 +145,13 @@ class LocalCustodyTests(unittest.TestCase):
             self.assertEqual(after_errors[label], 0, label)
         self.assertEqual(after_errors + Counter(removed), before_errors)
         self.assertEqual(before['drivers'],after['drivers'])
-        self.assertIn('original driver custody mismatch: ble-sensors',after_errors)
+        self.assertNotIn('original driver custody mismatch: ble-sensors',after_errors)
+        stale = copy.deepcopy(args[1])
+        next(e for e in stale['original_drivers'] if e['id'] == 'ble-sensors')[
+            'source_tree_sha'] = 'a190629bc6beada053596d8950716e9a15a08b10'
+        drift = parity.validate(ROOT, stale, *args[2:], self.custody)
+        self.assertEqual(Counter(drift['errors']),
+                         after_errors + Counter(['original driver custody mismatch: ble-sensors']))
         self.assertNotIn('original driver custody mismatch: cst9217-touch',after_errors)
         cst = next(row for row in after['drivers'] if row['id'] == 'cst9217-touch')
         self.assertEqual(cst['state'], 'original-experimental')

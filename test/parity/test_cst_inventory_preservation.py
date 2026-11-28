@@ -1,4 +1,4 @@
-"""The CST original entry cannot mask changes to the historical inventory."""
+"""Exact CST and BLE projections cannot mask historical inventory changes."""
 import copy
 import hashlib
 import importlib.util
@@ -63,6 +63,31 @@ class CstInventoryPreservation(unittest.TestCase):
         for name, candidate in mutants.items():
             with self.subTest(mutation=name):
                 self.assert_accepted((json.dumps(candidate, indent=2)+'\n').encode(), False)
+
+    def test_ble_projection_mutations_fail_closed(self):
+        original = json.loads(self.data)
+        index = module.BLE_INDEX
+        for action in ('old row', 'wrong tree', 'new field', 'field order',
+                       'row order', 'duplicate', 'missing'):
+            with self.subTest(action=action):
+                changed = copy.deepcopy(original)
+                rows = changed['original_drivers']
+                if action == 'old row':
+                    rows[index] = dict(module.BLE_HISTORICAL)
+                elif action == 'wrong tree':
+                    rows[index]['source_tree_sha'] = '0'*40
+                elif action == 'new field':
+                    rows[index]['unexpected'] = True
+                elif action == 'field order':
+                    rows[index] = dict(reversed(list(rows[index].items())))
+                elif action == 'row order':
+                    rows.insert(0, rows.pop(index))
+                elif action == 'duplicate':
+                    rows.insert(index, dict(rows[index]))
+                else:
+                    rows.pop(index)
+                self.assert_accepted((json.dumps(changed, indent=2)+'\n').encode(),
+                                     False)
 
     def test_serialization_mutations_fail_closed(self):
         mutants = {
