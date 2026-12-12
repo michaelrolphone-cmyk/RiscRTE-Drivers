@@ -1,5 +1,13 @@
 # usb-controller-esp32s3
 
+## Current source reconciliation (December 2026)
+
+Current source is **0.1.20** at `Drivers/usb_controller_esp32s3`; the pinned upstream release index records **0.1.20**. The current source inventory and build/test cohort are documented in [Current source parity](../CURRENT_SOURCE_PARITY.md). Historical release evidence below remains specific to its original sources, compiler and artifact hashes. It is not a claim that changed sources reproduce those older binaries.
+
+Current source also preserves the local native SDK 6.1 adapter through a verified three-way merge. The historical 0.1.19 producer and accepted ELF remain unchanged.
+
+## Historical implementation and release evidence
+
 The separately pinned, unreleased native SDK candidate is documented in
 [Native USB producer qualification](usb-controller-native-idf61.md).
 

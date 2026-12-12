@@ -12,8 +12,8 @@ The target state is:
 - each migrated driver builds independently from source in this repository;
 - CI validates source/release inventory parity, package metadata, ELF ABI/architecture, build reproducibility where established, and required driver documentation;
 - releases are versioned per driver;
-- `manifest/released-drivers.json` records published-driver versions plus source-only driver inventory;
-- `manifest/source-trees.json` records the inspected upstream driver tree baseline;
+- `manifest/current-source.json` records current source/release inventory, upstream trees and verified local reconciliations;
+- `manifest/released-drivers.json` and `manifest/source-trees.json` preserve the historical inventory and tree baseline used by immutable release replay;
 - ongoing upstream changes are synchronized here until official source cutover.
 
 Parity maintenance uses reviewable branches and PRs. The owner authorizes merging validated in-scope external parity work after exact-head CI passes.
@@ -27,6 +27,9 @@ scripts/                  standalone build, parity, validation, and release tool
 manifest/
   released-drivers.json   released/source-only driver inventory and migration state
   source-trees.json       upstream driver tree SHA baseline
+  current-source.json     current upstream inventory, shared sources and reviewed merges
+  local-source-custody.json  preserved local implementation witnesses
+  current-sdk.json        source-bound current header copies and scoped conflicts
 docs/drivers/             one implementation document per migrated driver
 .github/workflows/        CI parity/build/documentation checks
 ```
@@ -41,7 +44,11 @@ actual local driver bytes and executable modes with both the recorded tree
 baseline and that source snapshot. Changed, missing, added or untracked local
 driver files cannot pass merely because the inventory still records old hashes.
 Upstream-only, external-only, conflict and converged changes are reported for
-review; the check never overwrites external improvements. API/manifest failures
+review. An explicitly recorded local reconciliation must reproduce a clean
+three-way merge from immutable upstream and local witnesses; changing a hash
+cannot hide removed local fixes. Retained local sources and imported support
+libraries are separately checked by exact tree and provenance. The check never
+overwrites sources. API/manifest failures
 fail closed instead of silently dropping an upstream driver.
 
 The source and released inventory baselines must agree; unrelated master changes
@@ -51,6 +58,9 @@ separately by `scripts/check_driver_docs.py`.
 
 See [source-aware validation](docs/SOURCE_PARITY_VALIDATION.md) for offline
 commands, negative tests, provenance artifacts and exact scope limits.
+The [December 2026 reconciliation](docs/CURRENT_SOURCE_PARITY.md) accounts for
+all 40 current Reader packages, preserves the native USB changes, and explains
+the separate current/historical build cohorts and incompatible SDK interfaces.
 
 ## Build and test model
 
@@ -58,9 +68,21 @@ Generic driver builds prefer the native ESP-IDF 6.1 GCC 15.2.0 toolchain, with e
 
 Published-byte parity is recorded only where it has actually been demonstrated. Source-only drivers have no published artifact to compare against.
 
+Use `python scripts/build_current_drivers.py` for the reconciled portable
+packages and `python test/run_current_driver_tests.py` for their current host
+fixtures. The complete physical display uses `scripts/build_current_epd.py` and
+its pinned producer closure. Existing per-driver historical builders retain
+their original manifests and accepted hashes; CI executes them from the frozen
+producer checkout instead of applying those old recipes to changed sources.
+Current source imports and host tests do not publish releases or prove hardware
+behavior.
+
 ## Driver documentation tree
 
-Current upstream power/USB release synchronization has staged versions `board-power-t5s3-v2` 0.1.6, `t5s3-usb-power-profile` 0.1.1, and `usb-controller-esp32s3` 0.1.19. Their pages are indexed below, but their released-driver entries remain `migrated: false` until destination CI proves the synchronized host fixtures and canonical artifact bytes.
+The pages below preserve their historical release evidence. Pages for changed
+packages start with the current source/release versions and link to the complete
+reconciliation. Current inventory and migration flags remain separate from
+hardware and release-artifact qualification.
 
 
 ### Driver pages

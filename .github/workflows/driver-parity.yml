@@ -2,7 +2,7 @@ name: Driver parity and build
 
 on:
   push:
-    branches: [main, work/native-idf-6.1]
+    branches: [main, work/native-idf-6.1, 'repair/**']
   pull_request:
   schedule:
     - cron: "17 * * * *"
@@ -16,6 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - name: Test source drift and immutable snapshot validation
@@ -37,8 +41,21 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .source/legacy-drivers
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Check out the unchanged generic producer and original host fixtures
+        uses: actions/checkout@v4
+        with:
+          repository: michaelrolphone-cmyk/RiscRTE-Drivers
+          ref: a7ae39994603c4545a3c014f09051ecfc12084d2
+          path: .source/legacy-drivers
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - run: bash scripts/install_native_driver_toolchain.sh
@@ -201,111 +218,200 @@ jobs:
           /tmp/program-msp-test /tmp/program-msp.so
       - run: python scripts/build_program_msp.py
       - run: python scripts/build_t5s3_usb_power_profile.py
+      - name: Collect original-cohort native build witnesses
+        working-directory: ${{ github.workspace }}
+        run: |
+          mkdir -p dist
+          test ! -e dist/legacy-build
+          cp -a .source/legacy-drivers/dist dist/legacy-build
       - uses: actions/upload-artifact@v4
         with:
-          name: platform-clock-v1
-          path: dist/platform-clock-v1
+          name: historical-build-platform-clock-v1
+          path: dist/legacy-build/platform-clock-v1
       - uses: actions/upload-artifact@v4
         with:
-          name: gt911-touch
-          path: dist/gt911-touch
+          name: historical-build-gt911-touch
+          path: dist/legacy-build/gt911-touch
       - uses: actions/upload-artifact@v4
         with:
-          name: gps-nmea
-          path: dist/gps-nmea
+          name: historical-build-gps-nmea
+          path: dist/legacy-build/gps-nmea
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-cdc-acm
-          path: dist/usb-cdc-acm
+          name: historical-build-usb-cdc-acm
+          path: dist/legacy-build/usb-cdc-acm
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-cdc-acm-v2
-          path: dist/usb-cdc-acm-v2
+          name: historical-build-usb-cdc-acm-v2
+          path: dist/legacy-build/usb-cdc-acm-v2
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-ch34x-v2
-          path: dist/usb-ch34x-v2
+          name: historical-build-usb-ch34x-v2
+          path: dist/legacy-build/usb-ch34x-v2
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-cp210x-v2
-          path: dist/usb-cp210x-v2
+          name: historical-build-usb-cp210x-v2
+          path: dist/legacy-build/usb-cp210x-v2
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-ftdi
-          path: dist/usb-ftdi
+          name: historical-build-usb-ftdi
+          path: dist/legacy-build/usb-ftdi
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-hid
-          path: dist/usb-hid
+          name: historical-build-usb-hid
+          path: dist/legacy-build/usb-hid
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-host-v2
-          path: dist/usb-host-v2
+          name: historical-build-usb-host-v2
+          path: dist/legacy-build/usb-host-v2
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-mass-storage
-          path: dist/usb-mass-storage
+          name: historical-build-usb-mass-storage
+          path: dist/legacy-build/usb-mass-storage
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-hid-gamepad
-          path: dist/usb-hid-gamepad
+          name: historical-build-usb-hid-gamepad
+          path: dist/legacy-build/usb-hid-gamepad
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-hid-keyboard
-          path: dist/usb-hid-keyboard
+          name: historical-build-usb-hid-keyboard
+          path: dist/legacy-build/usb-hid-keyboard
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-hid-text-input
-          path: dist/usb-hid-text-input
+          name: historical-build-usb-hid-text-input
+          path: dist/legacy-build/usb-hid-text-input
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-ui-navigation
-          path: dist/usb-ui-navigation
+          name: historical-build-usb-ui-navigation
+          path: dist/legacy-build/usb-ui-navigation
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-stlink
-          path: dist/usb-stlink
+          name: historical-build-usb-stlink
+          path: dist/legacy-build/usb-stlink
       - uses: actions/upload-artifact@v4
         with:
-          name: board-power-t5s3-v2
-          path: dist/board-power-t5s3-v2
+          name: historical-build-board-power-t5s3-v2
+          path: dist/legacy-build/board-power-t5s3-v2
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-msp
-          path: dist/usb-msp
+          name: historical-build-usb-msp
+          path: dist/legacy-build/usb-msp
       - uses: actions/upload-artifact@v4
         with:
-          name: usb-xinput-gamepad
-          path: dist/usb-xinput-gamepad
+          name: historical-build-usb-xinput-gamepad
+          path: dist/legacy-build/usb-xinput-gamepad
       - uses: actions/upload-artifact@v4
         with:
-          name: program-msp
-          path: dist/program-msp
+          name: historical-build-program-msp
+          path: dist/legacy-build/program-msp
       - uses: actions/upload-artifact@v4
         with:
-          name: t5s3-usb-power-profile
-          path: dist/t5s3-usb-power-profile
+          name: historical-build-t5s3-usb-power-profile
+          path: dist/legacy-build/t5s3-usb-power-profile
       - uses: actions/upload-artifact@v4
         with:
-          name: display-epd-video
-          path: dist/display-epd-video
+          name: historical-build-display-epd-video
+          path: dist/legacy-build/display-epd-video
+
+
+  current-source-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: bash scripts/install_native_driver_toolchain.sh
+      - name: Exercise current source, lifecycle and real provider composition
+        run: |
+          python test/run_current_driver_tests.py --receipt dist/current/host-tests.json
+          python test/run_current_driver_tests.py --sanitize --receipt dist/current/host-tests-sanitized.json
+      - name: Exercise reconciled USB controller release and transfer guards
+        run: |
+          python -m unittest discover -s test -p test_usb_controller_reconciliation.py -v
+          SANITIZE=1 python -m unittest discover -s test -p test_usb_controller_reconciliation.py -v
+      - name: Preserve native controller adapter, startup, IRQ and host lifecycles
+        run: |
+          for suite in test/run_native_usb_adapter_test.sh test/run_native_usb_startup_test.sh test/run_native_usb_irq_lifecycle_test.sh test/run_native_usb_hcd_hub_lifecycle_test.sh test/drivers/run_native_usb_host_lifecycle_test.sh; do
+            bash "$suite"
+            SANITIZE=1 bash "$suite"
+          done
+      - name: Build reconciled current portable packages with native GCC15
+        run: python scripts/build_current_drivers.py
+      - name: Build unchanged providers with the reconciled shared ABI headers
+        run: |
+          for driver in gt911_touch gps_nmea usb_cdc_acm usb_ftdi usb_hid usb_mass_storage usb_hid_gamepad usb_hid_keyboard usb_hid_text_input usb_ui_navigation usb_stlink usb_msp usb_xinput_gamepad program_msp t5s3_usb_power_profile; do
+            python "scripts/build_${driver}.py"
+          done
+      - name: Verify current builds preserved every tracked historical release file
+        run: python -m unittest discover -s test/parity -p test_current_source_preservation.py -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: current-portable-driver-source
+          path: dist/
+          if-no-files-found: error
+
+  current-epd-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Check out the complete pinned physical EPD producer
+        uses: actions/checkout@v4
+        with:
+          repository: michaelrolphone-cmyk/T5S3-Reader
+          ref: 9c8783d6f20659a514bfaeb3847a77c7213dc4f6
+          path: .source/current-epd
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: python -m pip install platformio==6.1.19
+      - run: bash scripts/install_native_driver_toolchain.sh
+      - name: Build the full EPD engines and verify exact local source and ABI binding
+        env:
+          NATIVE_DRIVER_CC: xtensa-esp32s3-elf-gcc
+        run: python scripts/build_current_epd.py --producer .source/current-epd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: current-physical-epd-source
+          path: dist/current/display-epd-video/
+          if-no-files-found: error
 
   historical-release-parity:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out immutable historical generic producer inputs
+        uses: actions/checkout@v4
+        with:
+          repository: michaelrolphone-cmyk/RiscRTE-Drivers
+          ref: a7ae39994603c4545a3c014f09051ecfc12084d2
+          path: .source/legacy-drivers
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - run: python -m pip install platformio==6.1.19
       - name: Install the exact historical S3 compiler only
         run: pio pkg install --global --tool 'espressif/toolchain-xtensa-esp32s3@8.4.0+2021r2-patch5'
       - name: Require historical GCC8 generic release bytes
+        working-directory: .source/legacy-drivers
         run: |
           export NATIVE_DRIVER_CC="$HOME/.platformio/packages/toolchain-xtensa-esp32s3/bin/xtensa-esp32s3-elf-gcc"
           for driver in board_power_t5s3_v2 t5s3_usb_power_profile usb_mass_storage usb_msp usb_hid_gamepad usb_ui_navigation program_msp display_epd_video; do
             python "scripts/build_${driver}.py" --require-byte-parity
           done
       - run: python scripts/build_i2c_esp32s3_v2.py --require-byte-parity
+        working-directory: .source/legacy-drivers
       - name: Check out the verified historical USB controller producer
         uses: actions/checkout@v4
         with:
@@ -326,8 +432,13 @@ jobs:
       - name: Audit the historical USB controller loader map
         working-directory: .source/legacy-controller
         run: python scripts/verify_usb_controller_loader_map.py dist/usb-controller-esp32s3/driver.elf
-      - name: Collect historical controller proof without changing producer inputs
+      - name: Collect historical proof without changing producer inputs
         run: |
+          mkdir -p dist
+          for driver in board-power-t5s3-v2 t5s3-usb-power-profile usb-mass-storage usb-msp usb-hid-gamepad usb-ui-navigation program-msp display-epd-video i2c-esp32s3-v2; do
+            test ! -e "dist/$driver"
+            cp -a ".source/legacy-drivers/dist/$driver" "dist/$driver"
+          done
           test ! -e dist/usb-controller-esp32s3
           cp -a .source/legacy-controller/dist/usb-controller-esp32s3 dist/usb-controller-esp32s3
       - uses: actions/upload-artifact@v4

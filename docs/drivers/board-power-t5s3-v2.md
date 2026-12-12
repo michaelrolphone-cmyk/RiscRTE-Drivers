@@ -1,5 +1,11 @@
 # board-power-t5s3-v2
 
+## Current source reconciliation (December 2026)
+
+Current source is **0.1.9** at `Drivers/bq25896`; the pinned upstream release index records **0.1.9**. The current source inventory and build/test cohort are documented in [Current source parity](../CURRENT_SOURCE_PARITY.md). Historical release evidence below remains specific to its original sources, compiler and artifact hashes. It is not a claim that changed sources reproduce those older binaries.
+
+## Historical implementation and release evidence
+
 ## Identity and scope
 
 `board-power-t5s3-v2` is the reusable BQ25896-backed `board.power.vbus@1` provider. Current upstream source and release metadata are version **0.1.6**, driver ABI **2**, architecture **xtensa-esp32s3**, executable `driver.elf`. The package requires `i2c.bus@1`, `platform.clock@1`, and `board.power.bq25896.profile@1`.

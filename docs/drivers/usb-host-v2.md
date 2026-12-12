@@ -1,5 +1,11 @@
 # usb-host-v2
 
+## Current source reconciliation (December 2026)
+
+Current source is **0.1.5** at `Drivers/usb_host_v2`; the pinned upstream release index records **0.1.5**. The current source inventory and build/test cohort are documented in [Current source parity](../CURRENT_SOURCE_PARITY.md). Historical release evidence below remains specific to its original sources, compiler and artifact hashes. It is not a claim that changed sources reproduce those older binaries.
+
+## Historical implementation and release evidence
+
 ## Purpose and package identity
 
 `usb-host-v2` v0.1.3 is the ABI-v2 `usb.host@1` provider between USB class drivers and the physical `usb.controller@1` provider. It is built for `xtensa-esp32s3`, requires `usb.controller@1`, and provides `usb.host@1`. The source manifest status is `experimental-unpublished`; the inspected upstream release index nevertheless publishes tag `driver-usb-host-v2-v0.1.3`.

@@ -1,15 +1,25 @@
 # Native USB producer qualification (2026-10-15)
 
 Status: bounded source/ELF candidate passes compilation and host fault injection;
-**not hardware-qualified or packaged for release**. The existing 0.1.19 manifest,
+**not hardware-qualified or packaged for release**. The historical 0.1.19
 release files and legacy private ABI v1 remain unchanged. The new candidate must
 receive a separately versioned native private-import contract and SDK-cohort
 admission before deployment. Public driver ABI 2 and USB capability APIs do not
 change; public driver ABI 2 is distinct from that private import-contract version.
 Qualification metadata identifies the candidate as experimental **0.1.25**;
-the existing source manifest remains 0.1.19. A prerelease suffix such as
+the current reconciled source manifest is 0.1.20. A prerelease suffix such as
 `0.1.25-idf61` is deliberately avoided because Runtime `safeVersion` accepts
 only numeric major.minor.patch.
+
+The December 12 source reconciliation imports Reader's checked interface
+release, retryable device-close cleanup and stale-transfer guards while
+preserving every native adapter below. The exact clean three-way result is
+recorded and independently reconstructed by `manifest/current-source.json` and
+the parity checker. The original compilation sizes and ELF hashes documented
+below describe the earlier candidate, not a newly qualified binary of the
+reconciled source. Current controller validation includes actual cleanup
+function fault tests plus the native lifecycle suites. See
+[current source reconciliation](../CURRENT_SOURCE_PARITY.md).
 
 The fixed native cohort identifier is
 `esp32s3-idf6.1-gcc15.2.0-20251204-v1`. It denotes the exact SDK/toolchain
@@ -70,7 +80,7 @@ must compare its fixed expected identity and contract against these fields:
 
 `status` stays `experimental-native-candidate-not-hardware-qualified`.
 `normalized_iram_sections` and `loader_map` record the normalization and mapping
-evidence. The builder verifies the unchanged source manifest's identity and
+evidence. The builder verifies the reviewed source manifest's identity and
 dependency set before building, and checks the compiler distribution banner.
 
 ## Private implementation and lifecycle

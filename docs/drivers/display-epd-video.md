@@ -1,5 +1,11 @@
 # display-epd-video
 
+## Current source reconciliation (December 2026)
+
+Current source is **0.1.5** at `Drivers/display_epd_video`; the pinned upstream release index records **0.1.4**. The current source inventory and build/test cohort are documented in [Current source parity](../CURRENT_SOURCE_PARITY.md). Historical release evidence below remains specific to its original sources, compiler and artifact hashes. It is not a claim that changed sources reproduce those older binaries.
+
+## Historical implementation and release evidence
+
 ## Purpose and package identity
 
 `display-epd-video` 0.1.3 exposes the installable provider-v2 `display.output@1` interface. It currently delegates its scan engine to the firmware's `T5VideoApi`; the app-facing capability remains `RiscDisplayOutputV1`.

@@ -1,5 +1,12 @@
 # Source-aware driver parity validation
 
+The original implementation and historical observations are retained below.
+The default gate now reads `manifest/current-source.json`, preserving the two
+historical inventories. It verifies explicit three-way reconciliations,
+retained local source custody and exact imported support libraries as described
+in [the current source reconciliation](CURRENT_SOURCE_PARITY.md). Use that
+document's current pinned audit and build commands for the December 2026 cohort.
+
 The prior gate checked recorded source-tree hashes against upstream but did not
 hash local implementation files. A local implementation edit could therefore
 pass with stale inventory metadata. Separate reads of mutable master could also
