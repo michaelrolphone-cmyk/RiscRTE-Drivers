@@ -12,7 +12,7 @@ from check_parity import local_tree, validate_custody, load_custody
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = 'dea94dd906853404b22251c24f321cbd6d58ddd9'
-READER = '53d51345fc615ea875527657e3a16fd3c0dd18bf'
+READER = '48e12e91cd79f409502a6bb22512b856343e07e4'
 
 
 def entries(root, commit):

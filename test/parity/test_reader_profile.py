@@ -31,6 +31,19 @@ class ReaderProfile(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'destination must be new'):
             profile.prepare(out)
 
+    def test_xinput_uses_the_same_discovery_only_fixture_with_both_sdks(self):
+        out = self.root / 'reader'
+        profile.prepare(out)
+        fixture = Path('test/drivers/usb_xinput_gamepad_test.c')
+        self.assertEqual((ROOT / fixture).read_bytes(), (out / fixture).read_bytes())
+        for source in (ROOT, out):
+            with self.subTest(source=source):
+                executable = self.root / 'xinput-test'
+                subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror',
+                                '-I', 'sdk/driver', fixture, '-o', executable],
+                               check=True, cwd=source)
+                subprocess.run([executable], check=True)
+
     def test_share_only_identical_paths_and_consume_actual_overlay(self):
         (self.root / 'common').write_text('working copy')
         overlay = self.root / 'profiles/reader'
