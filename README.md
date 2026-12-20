@@ -31,6 +31,37 @@ docs/drivers/             one implementation document per migrated driver
 .github/workflows/        CI parity/build/documentation checks
 ```
 
+## Native and Reader builds
+
+The checked native USB, Badge and telemetry builds use the root sources.
+The Reader display, portable driver suite and source comparison use a
+different SDK and USB contract. The [Reader profile](profiles/reader/docs/CURRENT_SOURCE_PARITY.md)
+stores only the files that differ. Shared source files have one location.
+The ordinary build entry points select the appropriate inputs automatically.
+
+Use a full Git checkout. Run these checks at the repository root.
+
+```sh
+python -m unittest discover -s test/parity -v
+python scripts/check_parity.py --output dist/source-parity.json
+python test/run_current_driver_tests.py
+python scripts/reader_profile.py .source/reader
+(cd .source/reader && python -m unittest discover -s test/parity -v)
+```
+
+The last command uses the assembled Reader working directory. Choose a
+fresh destination for each assembly. The commands in the Reader documentation
+run there, including the separate physical EPD build. The root wrappers for
+`build_current_drivers.py` and `build_current_epd.py` retain their output paths.
+
+The source map comes from the two reviewed trees pinned in
+`scripts/reader_profile.py`. A file with matching mode and content comes
+from the root. A differing file comes from `profiles/reader`. The assembler
+copies actual checkout bytes and refuses missing or unexpected overrides.
+Native source, SDK and inventory checks run independently of the Reader
+comparison. Reconcile the relevant pins and rerun both suites when admitting
+a new version. Neither build establishes physical device qualification.
+
 ## Migration and parity model
 
 A driver is not considered fully migrated solely because its manifest or source file exists here. A completed migration requires the implementation source and required ABI headers, an independent build path, relevant validation/tests, matching published version and artifact bytes where upstream publication provides a canonical artifact, a dedicated implementation document, and a README link to that document.

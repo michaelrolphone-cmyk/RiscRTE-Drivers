@@ -1,0 +1,15 @@
+{
+  "type": "driver",
+  "id": "usb-device-msc-esp32s3",
+  "version": "0.1.8",
+  "driver_abi": 2,
+  "architecture": "xtensa-esp32s3",
+  "file_name": "driver.elf",
+  "requires": [
+    {"capability": "platform.usb.phy.resource", "api": 1},
+    {"capability": "platform.clock", "api": 1},
+    {"capability": "storage.volume", "api": 1}
+  ],
+  "provides": [{"capability": "usb.device.msc", "api": 1}],
+  "physical_verification": "pending"
+}

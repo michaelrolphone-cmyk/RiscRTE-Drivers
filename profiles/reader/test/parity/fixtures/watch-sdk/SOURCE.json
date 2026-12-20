@@ -1,0 +1,15 @@
+{
+  "repository": "michaelrolphone-cmyk/RiscRTE-Watch",
+  "commit": "f5ee66e5ec4471a46a86b933adee79bd92715453",
+  "purpose": "Exact existing generic-power workflow dependency headers; host-only fixture for retained local SDK contracts.",
+  "files": {
+    "RiscDeepSleepV1.h": {
+      "source_path": "sdk/driver/RiscDeepSleepV1.h",
+      "blob": "3e45758fe9c3127be2483b6f3c3bf58a70cdcede"
+    },
+    "RiscLightSleepV1.h": {
+      "source_path": "sdk/driver/RiscLightSleepV1.h",
+      "blob": "8ccf341a266f9b21ddd9552a8f29fa6aebc946c4"
+    }
+  }
+}

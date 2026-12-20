@@ -2,7 +2,7 @@ name: Driver parity and build
 
 on:
   push:
-    branches: [main, work/native-idf-6.1]
+    branches: [main, work/native-idf-6.1, 'repair/**']
   pull_request:
   schedule:
     - cron: "17 * * * *"
@@ -29,6 +29,12 @@ jobs:
           python scripts/recover_custody_provenance.py --root . --repository "$GITHUB_REPOSITORY" --output dist/custody-provenance.json
       - name: Test source drift and immutable snapshot validation
         run: python -m unittest discover -s test/parity -v
+      - name: Check the independent Reader ABI, preservation and source regression suite
+        run: |
+          python scripts/reader_profile.py .source/reader
+          cd .source/reader
+          python -m unittest discover -s test/parity -v
+          python scripts/check_driver_docs.py
       - name: Check released and source driver parity against read-only source
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -313,6 +319,88 @@ jobs:
           name: display-epd-video
           path: dist/display-epd-video
 
+  current-source-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: python scripts/reader_profile.py .source/reader
+      - run: bash .source/reader/scripts/install_native_driver_toolchain.sh
+      - name: Exercise current source, lifecycle and real provider composition
+        working-directory: .source/reader
+        run: |
+          python test/run_current_driver_tests.py --receipt dist/current/host-tests.json
+          python test/run_current_driver_tests.py --sanitize --receipt dist/current/host-tests-sanitized.json
+      - name: Exercise reconciled USB controller release and transfer guards
+        working-directory: .source/reader
+        run: |
+          python -m unittest discover -s test -p test_usb_controller_reconciliation.py -v
+          SANITIZE=1 python -m unittest discover -s test -p test_usb_controller_reconciliation.py -v
+      - name: Preserve native controller adapter, startup, IRQ and host lifecycles
+        working-directory: .source/reader
+        run: |
+          for suite in test/run_native_usb_adapter_test.sh test/run_native_usb_startup_test.sh test/run_native_usb_irq_lifecycle_test.sh test/run_native_usb_hcd_hub_lifecycle_test.sh test/drivers/run_native_usb_host_lifecycle_test.sh; do
+            bash "$suite"
+            SANITIZE=1 bash "$suite"
+          done
+      - name: Build reconciled current portable packages with native GCC15
+        working-directory: .source/reader
+        run: python scripts/build_current_drivers.py
+      - name: Build unchanged providers with the reconciled shared ABI headers
+        working-directory: .source/reader
+        run: |
+          for driver in gt911_touch gps_nmea usb_cdc_acm usb_ftdi usb_hid usb_mass_storage usb_hid_gamepad usb_hid_keyboard usb_hid_text_input usb_ui_navigation usb_stlink usb_msp usb_xinput_gamepad program_msp t5s3_usb_power_profile; do
+            python "scripts/build_${driver}.py"
+          done
+      - name: Verify current builds preserved every tracked historical release file
+        working-directory: .source/reader
+        run: python -m unittest discover -s test/parity -p test_current_source_preservation.py -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: current-portable-driver-source
+          path: .source/reader/dist/
+          if-no-files-found: error
+
+  current-epd-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python scripts/reader_profile.py .source/reader
+      - name: Check out the complete pinned physical EPD producer
+        uses: actions/checkout@v4
+        with:
+          repository: michaelrolphone-cmyk/T5S3-Reader
+          ref: 9c8783d6f20659a514bfaeb3847a77c7213dc4f6
+          path: .source/current-epd
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: python -m pip install platformio==6.1.19 pyelftools==0.32
+      # Use the same digest-verified GCC 14 toolchain as the pinned Reader
+      # t5-external-packages job. The generic GCC 15 linker aborts on EPD.
+      - run: bash .source/current-epd/scripts/install_x4_provider_toolchain.sh
+      - name: Build the full EPD engines and verify exact local source and ABI binding
+        env:
+          RISCRTE_X4_LINK_PROFILE: esp14-no-relax
+        run: |
+          export NATIVE_DRIVER_CC="${X4_ELF_TOOLCHAIN:?}/xtensa-esp32s3-elf-gcc"
+          python .source/reader/scripts/build_current_epd.py --producer .source/current-epd --output dist/current/display-epd-video
+      - uses: actions/upload-artifact@v4
+        with:
+          name: current-physical-epd-source
+          path: dist/current/display-epd-video/
+          if-no-files-found: error
+
   msp-candidate-qualification:
     runs-on: ubuntu-latest
     strategy:
@@ -494,3 +582,277 @@ jobs:
             dist/display-epd-video/
             dist/i2c-esp32s3-v2/
             dist/usb-controller-esp32s3/
+
+  historical-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .source/legacy-drivers
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Check out the unchanged generic producer and original host fixtures
+        uses: actions/checkout@v4
+        with:
+          repository: michaelrolphone-cmyk/RiscRTE-Drivers
+          ref: a7ae39994603c4545a3c014f09051ecfc12084d2
+          path: .source/legacy-drivers
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: bash scripts/install_native_driver_toolchain.sh
+      - run: NATIVE_DRIVER_INTEGRATION=1 python -m unittest discover -s test -p test_native_driver_toolchain.py -v
+      - name: Test native PIC uint64 division helper
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all scripts/xtensa_support/unsigned_division.c test/native_unsigned_division_test.c -o /tmp/driver-unsigned-division-test
+          /tmp/driver-unsigned-division-test
+      - name: Test frozen ordinary clock time32 consumer
+        run: |
+          cc -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I sdk/compat/elf-time32 -I sdk/driver -Dclock_gettime=risc_test_clock_gettime -Dusleep=risc_test_usleep Drivers/platform_clock_v1/driver.c test/native_time32_test.c -o /tmp/driver-time32-test
+          /tmp/driver-time32-test
+      - run: python scripts/build_platform_clock_v1.py
+      - name: Test i2c-esp32s3-v2 mutex queueing, drain, claims and restart
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -pedantic -pthread \
+            -I test/drivers/stub_idf_i2c -I sdk/driver \
+            Drivers/i2c_esp32s3_v2/driver.c test/drivers/i2c_esp32s3_v2_test.c \
+            -o /tmp/i2c-esp32s3-v2-test
+          /tmp/i2c-esp32s3-v2-test
+      - run: python scripts/build_gt911_touch.py
+      - run: python scripts/build_gps_nmea.py
+      - name: Test usb-cdc-acm descriptor and protocol provider
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_cdc_test.c -o /tmp/usb-cdc-test
+          /tmp/usb-cdc-test
+      - run: python scripts/build_usb_cdc_acm.py
+      - name: Test usb-cdc-acm-v2 host capability, cleanup and stale tokens
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
+            -I sdk/driver Drivers/usb_cdc_v2/driver.c -o /tmp/usb-cdc-acm-v2.so
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_cdc_v2_test.c -ldl -o /tmp/usb-cdc-acm-v2-test
+          /tmp/usb-cdc-acm-v2-test /tmp/usb-cdc-acm-v2.so
+      - run: python scripts/build_usb_cdc_acm_v2.py
+      - name: Test usb-ch34x-v2 matching, serial control and lifecycle
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
+            -I sdk/driver Drivers/usb_ch34x_v2/driver.c -o /tmp/usb-ch34x-v2.so
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_ch34x_v2_test.c -ldl -o /tmp/usb-ch34x-v2-test
+          /tmp/usb-ch34x-v2-test /tmp/usb-ch34x-v2.so
+      - run: python scripts/build_usb_ch34x_v2.py
+      - name: Test usb-cp210x-v2 vendor control, bulk, stale tokens and quiescence
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
+            -I sdk/driver Drivers/usb_cp210x_v2/driver.c -o /tmp/usb-cp210x-v2.so
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_cp210x_v2_test.c -ldl -o /tmp/usb-cp210x-v2-test
+          /tmp/usb-cp210x-v2-test /tmp/usb-cp210x-v2.so
+      - run: python scripts/build_usb_cp210x_v2.py
+      - name: Test usb-ftdi IDs, divisors, status stripping and quiescence
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
+            -I sdk/driver Drivers/usb_ftdi/driver.c -o /tmp/usb-ftdi.so
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_ftdi_test.c -ldl -o /tmp/usb-ftdi-test
+          /tmp/usb-ftdi-test /tmp/usb-ftdi.so
+      - run: python scripts/build_usb_ftdi.py
+      - name: Test usb-hid generic class composition and lifecycle
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
+            -I sdk/driver Drivers/usb_hid/driver.c -o /tmp/usb-hid.so
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
+            -I sdk/driver Drivers/usb_hid_keyboard/driver.c -o /tmp/usb-hid-keyboard.so
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
+            -I sdk/driver Drivers/usb_hid_gamepad/driver.c -o /tmp/usb-hid-gamepad.so
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_hid_test.c -ldl -o /tmp/usb-hid-test
+          /tmp/usb-hid-test /tmp/usb-hid.so /tmp/usb-hid-keyboard.so /tmp/usb-hid-gamepad.so
+      - run: python scripts/build_usb_hid.py
+      - name: Test usb-host-v2 discovery, generation, transfer gates and quiescence
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
+            -I sdk/driver Drivers/usb_host_v2/driver.c -o /tmp/usb-host-v2.so
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_host_v2_test.c -ldl -o /tmp/usb-host-v2-test
+          /tmp/usb-host-v2-test /tmp/usb-host-v2.so
+      - run: python scripts/build_usb_host_v2.py
+      - name: Test usb-mass-storage BOT, FAT16 browse/write/delete and hotplug
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
+            -I sdk/driver Drivers/usb_mass_storage/driver.c -o /tmp/usb-mass-storage.so
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_mass_storage_test.c -ldl -o /tmp/usb-mass-storage-test
+          /tmp/usb-mass-storage-test /tmp/usb-mass-storage.so
+      - run: python scripts/build_usb_mass_storage.py
+      - name: Test usb-hid-gamepad descriptor parsing, state and lifecycle
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_hid_gamepad_test.c -o /tmp/usb-hid-gamepad-test
+          /tmp/usb-hid-gamepad-test
+      - run: python scripts/build_usb_hid_gamepad.py
+      - name: Test usb-hid-keyboard reports, subscriptions and quiescence
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_hid_keyboard_test.c -o /tmp/usb-hid-keyboard-test
+          /tmp/usb-hid-keyboard-test
+      - run: python scripts/build_usb_hid_keyboard.py
+      - name: Test usb-hid-text-input translation and lifecycle
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_hid_text_input_test.c -o /tmp/usb-hid-text-input-test
+          /tmp/usb-hid-text-input-test
+      - run: python scripts/build_usb_hid_text_input.py
+      - name: Test usb-ui-navigation mapping, focus and cleanup
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_ui_navigation_test.c -o /tmp/usb-ui-navigation-test
+          /tmp/usb-ui-navigation-test
+      - run: python scripts/build_usb_ui_navigation.py
+      - name: Test usb-stlink V2/V2.1/V3 discovery, SWD, SWIM and quiescence
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
+            -I sdk/driver Drivers/usb_stlink/driver.c -o /tmp/usb-stlink.so
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_stlink_test.c -ldl -o /tmp/usb-stlink-test
+          /tmp/usb-stlink-test /tmp/usb-stlink.so
+      - run: python scripts/build_usb_stlink.py
+      - name: Test board-power-t5s3-v2 BQ25896 profile, VBUS and rollback lifecycle
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            -Dt5_driver_get=t5_profile_get \
+            -c Drivers/t5s3_usb_power_profile/driver.c -o /tmp/t5s3-usb-power-profile.o
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            -c Drivers/bq25896/driver.c -o /tmp/board-power-t5s3-v2.o
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/board_power_t5s3_v2_test.c \
+            /tmp/board-power-t5s3-v2.o /tmp/t5s3-usb-power-profile.o \
+            -o /tmp/board-power-t5s3-v2-test
+          /tmp/board-power-t5s3-v2-test
+      - run: python scripts/build_board_power_t5s3_v2.py
+      - name: Test usb-msp MSP-FET/eZ-FET discovery, HAL framing and lifecycle
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
+            -I sdk/driver Drivers/usb_msp/driver.c -o /tmp/usb-msp.so
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_msp_test.c -ldl -o /tmp/usb-msp-test
+          /tmp/usb-msp-test /tmp/usb-msp.so
+      - run: python scripts/build_usb_msp.py
+      - name: Test display-epd-video surface, frame and teardown contract
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            Drivers/display_epd_video/driver.c test/drivers/display_epd_video_test.c \
+            -o /tmp/display-epd-video-test
+          /tmp/display-epd-video-test
+      - name: Build display-epd-video with native GCC15
+        run: python scripts/build_display_epd_video.py
+      - name: Test usb-xinput-gamepad discovery, state, retry, hotplug and shutdown
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver \
+            test/drivers/usb_xinput_gamepad_test.c -o /tmp/usb-xinput-gamepad-test
+          /tmp/usb-xinput-gamepad-test
+      - run: python scripts/build_usb_xinput_gamepad.py
+      - name: Test program-msp target gating, FRAM RMW, verify and cleanup
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared -I sdk/driver Drivers/program_msp/driver.c -o /tmp/program-msp.so
+          cc -std=c11 -Wall -Wextra -Werror -I sdk/driver test/drivers/program_msp_test.c -ldl -o /tmp/program-msp-test
+          /tmp/program-msp-test /tmp/program-msp.so
+      - run: python scripts/build_program_msp.py
+      - run: python scripts/build_t5s3_usb_power_profile.py
+      - name: Collect original-cohort native build witnesses
+        working-directory: ${{ github.workspace }}
+        run: |
+          mkdir -p dist
+          test ! -e dist/legacy-build
+          cp -a .source/legacy-drivers/dist dist/legacy-build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-platform-clock-v1
+          path: dist/legacy-build/platform-clock-v1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-gt911-touch
+          path: dist/legacy-build/gt911-touch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-gps-nmea
+          path: dist/legacy-build/gps-nmea
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-cdc-acm
+          path: dist/legacy-build/usb-cdc-acm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-cdc-acm-v2
+          path: dist/legacy-build/usb-cdc-acm-v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-ch34x-v2
+          path: dist/legacy-build/usb-ch34x-v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-cp210x-v2
+          path: dist/legacy-build/usb-cp210x-v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-ftdi
+          path: dist/legacy-build/usb-ftdi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-hid
+          path: dist/legacy-build/usb-hid
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-host-v2
+          path: dist/legacy-build/usb-host-v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-mass-storage
+          path: dist/legacy-build/usb-mass-storage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-hid-gamepad
+          path: dist/legacy-build/usb-hid-gamepad
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-hid-keyboard
+          path: dist/legacy-build/usb-hid-keyboard
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-hid-text-input
+          path: dist/legacy-build/usb-hid-text-input
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-ui-navigation
+          path: dist/legacy-build/usb-ui-navigation
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-stlink
+          path: dist/legacy-build/usb-stlink
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-board-power-t5s3-v2
+          path: dist/legacy-build/board-power-t5s3-v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-msp
+          path: dist/legacy-build/usb-msp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-usb-xinput-gamepad
+          path: dist/legacy-build/usb-xinput-gamepad
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-program-msp
+          path: dist/legacy-build/program-msp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-t5s3-usb-power-profile
+          path: dist/legacy-build/t5s3-usb-power-profile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-build-display-epd-video
+          path: dist/legacy-build/display-epd-video

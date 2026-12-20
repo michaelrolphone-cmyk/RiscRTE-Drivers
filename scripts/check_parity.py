@@ -9,6 +9,7 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -313,27 +314,31 @@ def main():
     parser.add_argument('--reader', type=Path, help='Optional read-only local Reader Git checkout')
     parser.add_argument('--source-ref', default='master')
     parser.add_argument('--release-ref', help='Defaults to recorded release-index branch')
+    parser.add_argument('--historical-inventory', action='store_true',
+                        help='Diagnose with the original Reader inventory')
     parser.add_argument('--output', type=Path, help='Optional provenance/drift JSON report')
     args = parser.parse_args()
-    inventory = json.loads((ROOT / 'manifest/released-drivers.json').read_text())
-    trees = json.loads((ROOT / 'manifest/source-trees.json').read_text())
-    origin = inventory['parity_source']
-    try:
-        head, release, source, released = snapshot(Source(origin['repository'], args.reader),
-            args.source_ref, args.release_ref or origin['branch'], origin['path'])
-        report = validate(ROOT, inventory, trees, source, released, head, release, load_custody(ROOT))
-    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
-        print(f'driver parity failed: {exc}', file=sys.stderr)
-        return 1
-    if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(report, indent=2) + '\n')
-    if report['errors']:
-        print('\n'.join(report['errors']), file=sys.stderr)
-        return 1
-    print(f"driver parity OK: {report['released_count']} released, {report['source_count']} actual source trees; "
-          f"master {head}, release-index {release}")
-    return 0
+    from reader_profile import prepare, READER
+    with tempfile.TemporaryDirectory() as temp:
+        profile = Path(temp) / 'reader'
+        receipt = prepare(profile)
+        result = Path(temp) / 'profile.json'
+        command = [sys.executable, str(profile / 'scripts/check_parity.py'),
+                   '--source-ref', args.source_ref, '--output', str(result)]
+        if args.historical_inventory:
+            command.append('--historical-inventory')
+        if args.reader:
+            command.extend(['--reader', str(args.reader)])
+        if args.release_ref:
+            command.extend(['--release-ref', args.release_ref])
+        completed = subprocess.run(command)
+        if args.output and result.exists():
+            report = json.loads(result.read_text())
+            report['native_profile'] = receipt
+            report['reader_profile_base'] = READER
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(report, indent=2) + '\n')
+        return completed.returncode
 
 
 if __name__ == '__main__':

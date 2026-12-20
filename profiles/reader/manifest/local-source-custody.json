@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "sources": [
+    {
+      "path": "Drivers/legacy_display_power",
+      "kind": "adapter",
+      "tree_sha": "866fff20ad9f126d63a81aad9ba610fa06329d46",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a7ae39994603c4545a3c014f09051ecfc12084d2",
+        "path": "Drivers/legacy_display_power"
+      },
+      "id": "compat-display-power",
+      "version": "0.1.0"
+    },
+    {
+      "path": "Drivers/legacy_power_compat",
+      "kind": "support",
+      "tree_sha": "5b224e94e13c99ae6f5b3d5fadb73e2ead8330bd",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a7ae39994603c4545a3c014f09051ecfc12084d2",
+        "path": "Drivers/legacy_power_compat"
+      }
+    },
+    {
+      "path": "Drivers/legacy_power_key",
+      "kind": "adapter",
+      "tree_sha": "8154e933d8aef683a04c20d68da122249e98f227",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a7ae39994603c4545a3c014f09051ecfc12084d2",
+        "path": "Drivers/legacy_power_key"
+      },
+      "id": "compat-power-key",
+      "version": "0.1.0"
+    },
+    {
+      "path": "Drivers/legacy_power_sleep",
+      "kind": "adapter",
+      "tree_sha": "5bd993610005fd0bd7730ee26a9f11393e73f878",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a7ae39994603c4545a3c014f09051ecfc12084d2",
+        "path": "Drivers/legacy_power_sleep"
+      },
+      "id": "compat-power-sleep",
+      "version": "0.1.0"
+    },
+    {
+      "path": "Drivers/pcm_audio_common",
+      "kind": "support",
+      "tree_sha": "2d7032a44dff89a270dd63e2f8752fffe170acd8",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a7ae39994603c4545a3c014f09051ecfc12084d2",
+        "path": "Drivers/pcm_audio_common"
+      }
+    },
+    {
+      "path": "Drivers/pcm_audio_input",
+      "kind": "adapter",
+      "tree_sha": "073562acf77acca65122c035bda8bba1d12d583f",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a7ae39994603c4545a3c014f09051ecfc12084d2",
+        "path": "Drivers/pcm_audio_input"
+      },
+      "id": "pcm-audio-input",
+      "version": "0.1.0"
+    },
+    {
+      "path": "Drivers/pcm_audio_output",
+      "kind": "adapter",
+      "tree_sha": "281e209a2cf042a9418cd910f49412c541dbbdaf",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a7ae39994603c4545a3c014f09051ecfc12084d2",
+        "path": "Drivers/pcm_audio_output"
+      },
+      "id": "pcm-audio-output",
+      "version": "0.1.0"
+    },
+    {
+      "path": "Drivers/usb_cdc",
+      "kind": "candidate",
+      "tree_sha": "61609db3a1cbf7a29c1e447fea8d4cfb6417224a",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a7ae39994603c4545a3c014f09051ecfc12084d2",
+        "path": "Drivers/usb_cdc"
+      },
+      "id": "usb-cdc-acm",
+      "version": "0.1.0",
+      "candidate_for": "usb-cdc-acm",
+      "reason": "Retained historical ABI1 CDC source; current canonical CDC is independently inventoried at Drivers/usb_cdc_v2."
+    },
+    {
+      "path": "Drivers/usb_cdc_acm_v2_legacy",
+      "kind": "adapter",
+      "tree_sha": "d283ed6c4993244c5e49a4c58037784b3c12f08a",
+      "provenance": {
+        "repository": "michaelrolphone-cmyk/RiscRTE-Drivers",
+        "commit": "a7ae39994603c4545a3c014f09051ecfc12084d2",
+        "path": "Drivers/usb_cdc_v2"
+      },
+      "id": "usb-cdc-acm-v2",
+      "version": "0.1.0"
+    }
+  ]
+}
