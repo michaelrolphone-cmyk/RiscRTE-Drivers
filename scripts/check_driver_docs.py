@@ -10,11 +10,6 @@ readme = (ROOT / "README.md").read_text(encoding="utf-8")
 errors = []
 migrated = [d for d in inventory.get("drivers", []) if d.get("migrated")]
 migrated += [d for d in inventory.get("source_only_drivers", []) if d.get("migrated")]
-current = ROOT / "manifest/current-source.json"
-if current.is_file():
-    current_inventory = json.loads(current.read_text(encoding="utf-8"))["inventory"]
-    migrated += [d for group in ("drivers", "source_only_drivers")
-                 for d in current_inventory.get(group, []) if d.get("migrated")]
 
 for entry in migrated:
     identity = entry["id"]
@@ -35,5 +30,4 @@ for entry in migrated:
 
 if errors:
     raise SystemExit("\n".join(errors))
-print(f"documentation parity OK: {len({d['id'] for d in migrated})} migrated drivers; "
-      f"{len(migrated)} historical/current inventory entries documented and indexed")
+print(f"documentation parity OK: {len(migrated)} migrated drivers documented and indexed")

@@ -1,10 +1,9 @@
 # usb-host-v2
 
-## Current source reconciliation (December 2026)
-
-Current source is **0.1.5** at `Drivers/usb_host_v2`; the pinned upstream release index records **0.1.5**. The current source inventory and build/test cohort are documented in [Current source parity](../CURRENT_SOURCE_PARITY.md). Historical release evidence below remains specific to its original sources, compiler and artifact hashes. It is not a claim that changed sources reproduce those older binaries.
-
-## Historical implementation and release evidence
+Local source candidate: the separately versioned checked-cleanup work is documented in
+[USB checked cleanup qualification](../USB_CHECKED_CLEANUP_2026-10-21.md).
+The historical release/replay evidence below is preserved and does not qualify
+that unpublished native candidate.
 
 ## Purpose and package identity
 

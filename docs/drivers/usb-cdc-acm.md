@@ -1,13 +1,5 @@
 # usb-cdc-acm
 
-## Current source reconciliation (December 2026)
-
-Current source is **0.1.8** at `Drivers/usb_cdc_v2`; the pinned upstream release index records **0.1.8**. The current source inventory and build/test cohort are documented in [Current source parity](../CURRENT_SOURCE_PARITY.md). Historical release evidence below remains specific to its original sources, compiler and artifact hashes. It is not a claim that changed sources reproduce those older binaries.
-
-The canonical current package uses ABI 2. The former ABI 1 implementation remains at `Drivers/usb_cdc`, and the old separately named `usb-cdc-acm-v2` implementation is retained at `Drivers/usb_cdc_acm_v2_legacy`.
-
-## Historical implementation and release evidence
-
 ## Purpose and scope
 
 `usb-cdc-acm` is a legacy driver-ABI-v1 USB CDC ACM class/protocol provider. It does not own USB hardware, enumerate devices, submit transfers, allocate memory, or retain device handles. Its implementation provides three deterministic helpers over caller-owned data: configuration-descriptor probing, CDC SET_LINE_CODING payload encoding, and SET_CONTROL_LINE_STATE value encoding.

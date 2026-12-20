@@ -191,7 +191,7 @@ def main():
     a=ap.parse_args(); idf=a.idf.resolve(); usbroot=a.usb.resolve(); usb=usbroot/'host/usb'; out=a.output.resolve()
     pin(idf,IDF_COMMIT); pin(usbroot,USB_COMMIT)
     manifest=json.loads((DRIVER/'manifest.json').read_text())
-    if (manifest['id']!='usb-controller-esp32s3' or manifest['version']!='0.1.20' or
+    if (manifest['id']!='usb-controller-esp32s3' or manifest['version']!='0.1.19' or
         manifest['driver_abi']!=2 or manifest['architecture']!='xtensa-esp32s3' or
         manifest['requires']!=REQUIRES or manifest['provides']!=PROVIDES):
         raise ValueError('unreviewed source provider identity or dependencies')

@@ -1,11 +1,5 @@
 # platform-clock-v1
 
-## Current source reconciliation (December 2026)
-
-Current source is **0.1.1** at `Drivers/platform_clock_v1`; the pinned upstream release index records **0.1.0**. The current source inventory and build/test cohort are documented in [Current source parity](../CURRENT_SOURCE_PARITY.md). Historical release evidence below remains specific to its original sources, compiler and artifact hashes. It is not a claim that changed sources reproduce those older binaries.
-
-## Historical implementation and release evidence
-
 ## Purpose
 
 `platform-clock-v1` is the RiscRTE provider for the `platform.clock` capability. The implementation supplies a monotonic millisecond clock and scheduler-yielding millisecond sleep service through the generic provider ABI. It does not implement a peripheral-specific timer driver.

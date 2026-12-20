@@ -1,7 +1,5 @@
 # usb-cdc-acm-v2
 
-The historical 0.1.0 source is retained at `Drivers/usb_cdc_acm_v2_legacy`. Current upstream CDC uses the canonical `usb-cdc-acm` identity, version 0.1.8, at `Drivers/usb_cdc_v2`; see [current source parity](../CURRENT_SOURCE_PARITY.md). The evidence below remains for the original package and source.
-
 ## Purpose and scope
 
 `usb-cdc-acm-v2` is an ABI-v2 `serial.port@1` provider that implements USB CDC ACM above the separate `usb.host@1` provider. It parses a device's complete USB configuration, identifies one unambiguous ACM control/data function, claims the required interfaces through the host capability, issues CDC class requests, and forwards bulk reads and writes through host-owned interface claims. It does not own the USB controller or perform physical USB transfers directly.

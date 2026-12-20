@@ -12,8 +12,8 @@ The target state is:
 - each migrated driver builds independently from source in this repository;
 - CI validates source/release inventory parity, package metadata, ELF ABI/architecture, build reproducibility where established, and required driver documentation;
 - releases are versioned per driver;
-- `manifest/current-source.json` records current source/release inventory, upstream trees and verified local reconciliations;
-- `manifest/released-drivers.json` and `manifest/source-trees.json` preserve the historical inventory and tree baseline used by immutable release replay;
+- `manifest/released-drivers.json` records published-driver versions plus source-only driver inventory;
+- `manifest/source-trees.json` records the inspected upstream driver tree baseline;
 - ongoing upstream changes are synchronized here until official source cutover.
 
 Parity maintenance uses reviewable branches and PRs. The owner authorizes merging validated in-scope external parity work after exact-head CI passes.
@@ -27,12 +27,40 @@ scripts/                  standalone build, parity, validation, and release tool
 manifest/
   released-drivers.json   released/source-only driver inventory and migration state
   source-trees.json       upstream driver tree SHA baseline
-  current-source.json     current upstream inventory, shared sources and reviewed merges
-  local-source-custody.json  preserved local implementation witnesses
-  current-sdk.json        source-bound current header copies and scoped conflicts
 docs/drivers/             one implementation document per migrated driver
 .github/workflows/        CI parity/build/documentation checks
 ```
+
+## Native and Reader builds
+
+The checked native USB, Badge and telemetry builds use the root sources.
+The Reader display, portable driver suite and source comparison use a
+different SDK and USB contract. The [Reader profile](profiles/reader/docs/CURRENT_SOURCE_PARITY.md)
+stores only the files that differ. Shared source files have one location.
+The ordinary build entry points select the appropriate inputs automatically.
+
+Use a full Git checkout. Run these checks at the repository root.
+
+```sh
+python -m unittest discover -s test/parity -v
+python scripts/check_parity.py --output dist/source-parity.json
+python test/run_current_driver_tests.py
+python scripts/reader_profile.py .source/reader
+(cd .source/reader && python -m unittest discover -s test/parity -v)
+```
+
+The last command uses the assembled Reader working directory. Choose a
+fresh destination for each assembly. The commands in the Reader documentation
+run there, including the separate physical EPD build. The root wrappers for
+`build_current_drivers.py` and `build_current_epd.py` retain their output paths.
+
+The source map comes from the two reviewed trees pinned in
+`scripts/reader_profile.py`. A file with matching mode and content comes
+from the root. A differing file comes from `profiles/reader`. The assembler
+copies actual checkout bytes and refuses missing or unexpected overrides.
+Native source, SDK and inventory checks run independently of the Reader
+comparison. Reconcile the relevant pins and rerun both suites when admitting
+a new version. Neither build establishes physical device qualification.
 
 ## Migration and parity model
 
@@ -44,11 +72,7 @@ actual local driver bytes and executable modes with both the recorded tree
 baseline and that source snapshot. Changed, missing, added or untracked local
 driver files cannot pass merely because the inventory still records old hashes.
 Upstream-only, external-only, conflict and converged changes are reported for
-review. An explicitly recorded local reconciliation must reproduce a clean
-three-way merge from immutable upstream and local witnesses; changing a hash
-cannot hide removed local fixes. Retained local sources and imported support
-libraries are separately checked by exact tree and provenance. The check never
-overwrites sources. API/manifest failures
+review; the check never overwrites external improvements. API/manifest failures
 fail closed instead of silently dropping an upstream driver.
 
 The source and released inventory baselines must agree; unrelated master changes
@@ -58,9 +82,6 @@ separately by `scripts/check_driver_docs.py`.
 
 See [source-aware validation](docs/SOURCE_PARITY_VALIDATION.md) for offline
 commands, negative tests, provenance artifacts and exact scope limits.
-The [December 2026 reconciliation](docs/CURRENT_SOURCE_PARITY.md) accounts for
-all 40 current Reader packages, preserves the native USB changes, and explains
-the separate current/historical build cohorts and incompatible SDK interfaces.
 
 ## Build and test model
 
@@ -68,21 +89,9 @@ Generic driver builds prefer the native ESP-IDF 6.1 GCC 15.2.0 toolchain, with e
 
 Published-byte parity is recorded only where it has actually been demonstrated. Source-only drivers have no published artifact to compare against.
 
-Use `python scripts/build_current_drivers.py` for the reconciled portable
-packages and `python test/run_current_driver_tests.py` for their current host
-fixtures. The complete physical display uses `scripts/build_current_epd.py` and
-its pinned producer closure. Existing per-driver historical builders retain
-their original manifests and accepted hashes; CI executes them from the frozen
-producer checkout instead of applying those old recipes to changed sources.
-Current source imports and host tests do not publish releases or prove hardware
-behavior.
-
 ## Driver documentation tree
 
-The pages below preserve their historical release evidence. Pages for changed
-packages start with the current source/release versions and link to the complete
-reconciliation. Current inventory and migration flags remain separate from
-hardware and release-artifact qualification.
+Current upstream power/USB release synchronization has staged versions `board-power-t5s3-v2` 0.1.6, `t5s3-usb-power-profile` 0.1.1, and `usb-controller-esp32s3` 0.1.19. Their pages are indexed below, but their released-driver entries remain `migrated: false` until destination CI proves the synchronized host fixtures and canonical artifact bytes.
 
 
 ### Driver pages
@@ -108,7 +117,7 @@ hardware and release-artifact qualification.
 - [board-power-t5s3-v2](docs/drivers/board-power-t5s3-v2.md) — BQ25896 `board.power.vbus@1` provider, upstream release 0.1.6; exact source/ABI/test bytes and canonical 12,660-byte target are synchronized, including the opt-in externally powered host lease. Destination CI/canonical replay is pending before this release is marked migrated.
 - [usb-msp](docs/drivers/usb-msp.md) — TI MSP-FET/eZ-FET `debug.vendor.msp@1` transport, version 0.1.1; CI run `36378453595` passed the exact upstream fixture and reproduced the canonical 14,116-byte ELF byte-for-byte.
 - [platform-clock-v1](docs/drivers/platform-clock-v1.md) — generic `platform.clock@1` monotonic-time and sleep provider, version 0.1.0.
-- [program-msp](docs/drivers/program-msp.md) — MSP430FR/XV2 FRAM programming provider above `debug.vendor.msp@1`, version 0.1.0; CI run `36447591163` reproduced the canonical 9,128-byte ELF byte-for-byte.
+- [program-msp](docs/drivers/program-msp.md) — MSP430FR/XV2 FRAM programming provider above `debug.vendor.msp@1`, version 0.1.0; CI run `36447591163` reproduced the canonical 9,128-byte ELF byte-for-byte. The earlier 0.1.1 failed-open quarantine remains preserved in the current 0.1.2 checked-consumer candidate; see [original software qualification and remaining gaps](docs/USB_FLASHING_QUALIFICATION_2026-10-21.md) and [checked-consumer qualification](docs/USB_MSP_CHECKED_CONSUMER_2026-10-21.md).
 - [t5s3-usb-power-profile](docs/drivers/t5s3-usb-power-profile.md) — immutable T5S3 `board.power.bq25896.profile@1` provider, upstream release 0.1.1; exact source and external-host profile suffix are synchronized with a fail-closed 2,360-byte canonical build target. Destination CI is pending before this release is marked migrated.
 - [usb-controller-esp32s3](docs/drivers/usb-controller-esp32s3.md) — ESP32-S3 `usb.controller@1` provider, upstream release 0.1.19; exact source/tests and externally powered host role switching are synchronized with canonical 789,504-byte replay metadata. Destination host tests/replay/loader audit are pending before this release is marked migrated.
 
@@ -140,3 +149,36 @@ separate from pending physical/host-OS qualification.
 - [telemetry-battery](docs/drivers/telemetry-battery.md) 0.1.0 adapts the generic battery capability without board-specific access.
 
 These are experimental software-tested packages, not installed or hardware-qualified firmware. They preserve the existing HID stack and controller ownership. Open advertising requires informed caller opt-in; encrypted/GATT-only sensors remain outside this increment.
+
+## Local USB checked-cleanup candidate
+
+[Checked cleanup qualification](docs/USB_CHECKED_CLEANUP_2026-10-21.md) records
+separately versioned host/controller source, exact native SDK adaptations,
+normal/sanitized regressions and remaining native-target/consumer work. It does
+not replace accepted artifacts or qualify serial delivery or X4 hardware.
+
+## Round-device source prerequisites
+
+- [cst9217-touch](docs/drivers/cst9217-touch.md): experimental raw-touch provider
+  for the 1.75C bring-up chain; host/target-build qualification is separate from
+  board provisioning and physical validation.
+
+## Shared CO5300 and round-board display sources
+
+[CO5300](components/co5300/README.md) contains one reusable loadable facade and
+one device-linked native ESP-IDF implementation. The
+[1.75C board package](boards/waveshare-esp32-s3-touch-amoled-1.75c/DISPLAY.md) selects
+466×466 geometry, its panel protocol, passive shared-DCDC1 observation and
+touch-only reset composition. These source-only components have dedicated host,
+sanitizer and GCC15 qualification; they are not published drivers or installable
+firmware. They do not change historical released-driver records, accepted release
+bytes or the 2.06 product repository. The shared Watch application stays unchanged.
+
+## Badge scoped Home composition
+
+The [1.75C Badge Home graph](boards/waveshare-esp32-s3-touch-amoled-1.75c/home/README.md)
+selects four real reusable providers and the unchanged maintained Watch Home.
+It has a pinned native target/link route, actual Runtime admission and host
+activation qualification. This remains a software-qualified candidate, not a
+released combined flash image or physically verified firmware. The separate
+2.06 product and historical release bytes are untouched.

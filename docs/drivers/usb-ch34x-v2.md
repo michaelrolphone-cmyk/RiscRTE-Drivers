@@ -1,11 +1,5 @@
 # usb-ch34x-v2
 
-## Current source reconciliation (December 2026)
-
-Current source is **0.1.7** at `Drivers/usb_ch34x_v2`; the pinned upstream release index records **0.1.7**. The current source inventory and build/test cohort are documented in [Current source parity](../CURRENT_SOURCE_PARITY.md). Historical release evidence below remains specific to its original sources, compiler and artifact hashes. It is not a claim that changed sources reproduce those older binaries.
-
-## Historical implementation and release evidence
-
 ## Purpose and scope
 
 `usb-ch34x-v2` is an ABI-v2 `serial.port@1` provider for supported WCH-compatible CH34x USB-to-serial devices. The driver contains CH34x-specific VID/PID matching, vendor initialization and line-control requests, baud-rate divisor calculation, framing configuration, and bulk byte-stream routing. It depends on the separately installed `usb.host@1` provider for configuration-descriptor access, physical interface claims, control transfers, bulk transfers, and release.

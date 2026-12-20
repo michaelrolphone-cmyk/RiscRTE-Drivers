@@ -15,7 +15,7 @@ typedef struct {
     uint64_t token, physical_claim, device_token;
     uint8_t interface_number, alternate;
     uint16_t bulk_in, bulk_out, interrupt_in;
-    bool closing;
+    bool closing, checked_custody;
 } claim_slot;
 static const risc_usb_controller_interrupt_v1 *controller;
 static device_slot devices[RISC_USB_HOST_MAX_DEVICES];
@@ -71,8 +71,16 @@ static bool quiesce(void) {
     for (size_t i = 0; i < RISC_USB_HOST_MAX_CLAIMS; ++i) {
         claim_slot *c = &claims[i];
         if (!c->token) continue;
-        if (!c->closing || !controller->controller.release(controller->controller.context,
-                                                 c->physical_claim)) return false;
+        if (!c->closing) return false;
+        if (c->physical_claim) {
+            if (!controller->controller.release(controller->controller.context,
+                                                  c->physical_claim)) return false;
+            c->physical_claim = 0;
+        }
+        /* A checked caller still owns its queues after a failed close. Keep
+         * the terminal receipt and dependency mapped until that caller retries;
+         * graph cleanup must not consume its only proof of physical closure. */
+        if (c->checked_custody) return false;
         *c = (claim_slot){0};
     }
     /* A lost/invalid discovery event stops new I/O, but must not strand VBUS
@@ -263,48 +271,54 @@ static bool claim_interface(void *ctx, uint64_t token, uint8_t iface,
     if (empty == RISC_USB_HOST_MAX_CLAIMS ||
         !endpoints(d->physical, iface, alt, &in, &out_mask, &intr)) return false;
     const risc_usb_controller_api_v1 *base = &controller->controller;
-    uint64_t physical = 0;
-    if (!base->claim(base->context, d->physical, iface, alt, &physical) ||
-        !physical) return false;
+    /* Reserve an identity before acquiring physical custody. A controller
+     * returning false with a nonzero output still transferred cleanup custody:
+     * expose the exact closing host token to checked callers, while legacy
+     * callers that ignore failed output leave a quiesce-owned orphan. */
     uint64_t assigned = next_token();
-    if (!assigned) {
-        claims[empty] = (claim_slot){UINT64_MAX, physical, token,
-                                      iface, alt, in, out_mask, intr, true};
-        return false;
-    }
+    if (!assigned) return false;
+    uint64_t physical = 0;
+    const bool opened = base->claim(base->context, d->physical, iface, alt, &physical);
+    if (!physical) return false;
     claims[empty] = (claim_slot){assigned, physical, token,
-                                  iface, alt, in, out_mask, intr, false};
+                                  iface, alt, in, out_mask, intr, !opened, false};
     *out = assigned;
-    return true;
+    return opened;
 }
 /* The old void release remains at its original ABI offset for old consumers.
  * New class ELFs call checked release and retain their session on failure.
  * A closing claim cannot authorize any further data I/O but can be retried
  * with the SAME token, even after device detach or a lost event. */
-static bool release_checked(void *ctx, uint64_t token) {
+static bool release_internal(void *ctx, uint64_t token, bool checked) {
     (void)ctx;
     if (!controller || !token) return false;
     for (size_t i = 0; i < RISC_USB_HOST_MAX_CLAIMS; ++i) {
         claim_slot *c = &claims[i];
         if (c->token != token) continue;
         c->closing = true;
-        if (!controller->controller.release(controller->controller.context, c->physical_claim))
-            return false;
+        c->checked_custody |= checked;
+        if (c->physical_claim) {
+            if (!controller->controller.release(controller->controller.context, c->physical_claim))
+                return false;
+            c->physical_claim = 0;
+        }
+        if (c->checked_custody && !checked) return false;
         *c = (claim_slot){0};
         return true;
     }
     return false;
 }
+static bool release_checked(void *ctx, uint64_t token) {
+    return release_internal(ctx, token, true);
+}
 static void release_claim(void *ctx, uint64_t token) {
-    (void)release_checked(ctx, token);
+    (void)release_internal(ctx, token, false);
 }
 /* Published device-token control compatibility; new classes use exact claims. */
 static int32_t control(void *ctx, uint64_t token, uint8_t type,
                        uint8_t request, uint16_t value, uint16_t index,
                        uint8_t *payload, uint16_t length, uint32_t timeout) {
     (void)ctx;
-    if (!((type == 0x81u && request == 6u && (value >> 8) == 0x22u) ||
-          (type == 0x21u && request == 0x0bu))) return -1;
     device_slot *d = device_for(token);
     if (!d || length > RISC_USB_CONFIG_LIMIT || (length && !payload) ||
         !timeout) return -1;

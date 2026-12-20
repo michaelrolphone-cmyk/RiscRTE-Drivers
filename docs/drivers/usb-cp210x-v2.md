@@ -1,11 +1,5 @@
 # usb-cp210x-v2
 
-## Current source reconciliation (December 2026)
-
-Current source is **0.1.8** at `Drivers/usb_cp210x_v2`; the pinned upstream release index records **0.1.8**. The current source inventory and build/test cohort are documented in [Current source parity](../CURRENT_SOURCE_PARITY.md). Historical release evidence below remains specific to its original sources, compiler and artifact hashes. It is not a claim that changed sources reproduce those older binaries.
-
-## Historical implementation and release evidence
-
 ## Purpose and scope
 
 `usb-cp210x-v2` is an ABI-v2 `serial.port@1` provider for Silicon Labs CP210x USB-to-serial devices. It owns CP210x matching, vendor-control protocol, serial configuration, session state, and stale-token behavior. Physical USB enumeration, interface claims, control transfers, bulk transfers, and claim release remain owned by the separate `usb.host@1` provider.
