@@ -62,6 +62,15 @@ Native source, SDK and inventory checks run independently of the Reader
 comparison. Reconcile the relevant pins and rerun both suites when admitting
 a new version. Neither build establishes physical device qualification.
 
+## Peripheral and Badge Points builds
+
+The [driver profile guide](docs/consolidation/DRIVER_PROFILES.md) covers
+X4, BLE HID, peer setup, serial, timestamped IQ, Badge Points and Timecard.
+It also describes the panel lease, GPIO, power, clock and USB consumer tests.
+Run `python3 scripts/compose_driver_profile.py peripherals ../peripherals`
+or `python3 scripts/compose_driver_profile.py badge-points ../badge-points`
+from a full checkout. Both commands require a fresh output directory.
+
 ## Migration and parity model
 
 A driver is not considered fully migrated solely because its manifest or source file exists here. A completed migration requires the implementation source and required ABI headers, an independent build path, relevant validation/tests, matching published version and artifact bytes where upstream publication provides a canonical artifact, a dedicated implementation document, and a README link to that document.
