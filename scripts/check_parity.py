@@ -9,10 +9,16 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = re.compile(r"[0-9a-f]{40}\Z")
-SHARED_SOURCE_DIRS = frozenset({"Drivers/common"})
+# Exact upstream support libraries, never inferred from a missing manifest.
+# storage_fatfs is compiled into T5/X4 SD providers; x4pro_board supplies their
+# shared board/register headers. Each pinned tree must still lack a manifest.
+SHARED_SOURCE_DIRS = frozenset({
+    "Drivers/common", "Drivers/storage_fatfs", "Drivers/x4pro_board",
+})
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\Z")
 
 
@@ -93,7 +99,7 @@ class Source:
         result = []
         for row in rows:
             if row['path'] in SHARED_SOURCE_DIRS:
-                # This exact documented include directory is not a package.
+                # This exact documented support directory is not a package.
                 # Inspect the resolved tree; never suppress a failed read/404.
                 if self.reader:
                     names = [line.split('\t', 1)[1] for line in self.git('ls-tree', row['sha']).splitlines()]
@@ -141,10 +147,112 @@ def classify(base, local, upstream):
     return 'conflict'
 
 
-def validate(root, inventory, trees, source, released, head, release):
+def load_custody(root):
+    """Compose historical and later path declarations; validate them as one set.
+
+    Historical declaration bytes are never rewritten. This loader grants no
+    exemptions: validate_custody still checks all provenance, paths and identities.
+    """
+    sources = []
+    found = False
+    for relative in ('manifest/local-source-custody.json',
+                     'qualification/local-source-custody.json'):
+        path = root / relative
+        if path.is_symlink():
+            raise ValueError('symlink local source custody file: ' + relative)
+        if not path.exists():
+            continue
+        document = json.loads(path.read_text())
+        if (not isinstance(document, dict) or document.get('schema') != 1
+                or not isinstance(document.get('sources'), list)):
+            raise ValueError('invalid local source custody schema: ' + relative)
+        sources.extend(document['sources'])
+        found = True
+    return {'schema': 1, 'sources': sources} if found else None
+
+
+def validate_custody(root, custody, occupied_paths, package_ids):
+    """Validate local-only custody without claiming upstream or release parity.
+
+    Path-scoped candidates may share an existing package ID, but must explicitly
+    name it. Support directories must remain manifestless. Every record pins the
+    entire actual tree, including modes; unknown siblings remain untracked.
+    """
+    if custody is None:
+        return [], []
+    if not isinstance(custody, dict) or custody.get('schema') != 1 or not isinstance(custody.get('sources'), list):
+        raise ValueError('invalid local source custody schema')
+    paths, identities, rows, errors = set(occupied_paths), set(package_ids), [], []
+    for entry in custody['sources']:
+        if not isinstance(entry, dict):
+            raise ValueError('invalid local source custody record')
+        path, kind = entry.get('path'), entry.get('kind')
+        if not isinstance(path, str) or not re.fullmatch(r'Drivers/[A-Za-z0-9_-]+', path) or path in paths:
+            raise ValueError('invalid or duplicate local custody path: ' + str(path))
+        paths.add(path)
+        if kind not in ('support', 'adapter', 'candidate'):
+            raise ValueError('invalid local custody kind: ' + path)
+        provenance = entry.get('provenance', {})
+        if (not isinstance(provenance, dict)
+                or not isinstance(provenance.get('repository'), str)
+                or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', provenance['repository'])
+                or not isinstance(provenance.get('commit'), str)
+                or not SHA.fullmatch(provenance['commit'])
+                or provenance.get('path') != path
+                or not isinstance(entry.get('tree_sha'), str)
+                or not SHA.fullmatch(entry['tree_sha'])):
+            raise ValueError('invalid local custody provenance: ' + path)
+        if provenance['repository'] != 'michaelrolphone-cmyk/RiscRTE-Drivers':
+            raise ValueError('foreign local custody provenance: ' + path)
+        commit = command(['git', '-C', str(root), 'rev-parse', '--verify',
+                          '--end-of-options', provenance['commit'] + '^{commit}']).strip()
+        recorded = command(['git', '-C', str(root), 'rev-parse', '--verify',
+                            '--end-of-options', commit + ':' + path]).strip()
+        kind_at_origin = command(['git', '-C', str(root), 'cat-file', '-t', recorded]).strip()
+        if commit != provenance['commit'] or kind_at_origin != 'tree' or recorded != entry['tree_sha']:
+            raise ValueError('local custody provenance tree mismatch: ' + path)
+        actual = local_tree(root / path)
+        if actual != entry['tree_sha']:
+            errors.append('local source custody tree mismatch: ' + path)
+        manifest_path = root / path / 'manifest.json'
+        if kind == 'support':
+            if manifest_path.exists() or any(k in entry for k in ('id', 'version', 'candidate_for')):
+                errors.append('local support became a package: ' + path)
+        else:
+            identity, version = entry.get('id'), entry.get('version')
+            if not isinstance(identity, str) or not identity or not isinstance(version, str) or not VERSION.fullmatch(version):
+                raise ValueError('invalid local custody identity/version: ' + path)
+            if kind == 'candidate':
+                if entry.get('candidate_for') != identity or identity not in package_ids:
+                    raise ValueError('invalid local candidate lineage: ' + path)
+            elif identity in identities or 'candidate_for' in entry:
+                raise ValueError('duplicate local adapter identity: ' + identity)
+            identities.add(identity)
+            manifest = json.loads(manifest_path.read_text())
+            if manifest.get('id') != identity or manifest.get('version') != version:
+                errors.append('local source custody manifest mismatch: ' + path)
+        rows.append({'path': path, 'kind': kind, 'local_tree': actual,
+                     'recorded_tree': entry['tree_sha'], 'provenance': provenance,
+                     'state': 'local-custody', 'upstream_parity': False,
+                     'release_qualified': False})
+    return rows, errors
+
+
+def validate(root, inventory, trees, source, released, head, release, custody=None):
     entries = unique(inventory['drivers'] + inventory.get('source_only_drivers', []), 'local')
     local_released = unique(inventory['drivers'], 'local released')
     errors, rows, paths = [], [], set()
+    local_paths = {}
+    # A missing upstream identity does not make a declared local package unknown.
+    # Register only valid, unique local paths; reconciliation below still fails
+    # for every missing upstream or recorded-tree entry.
+    for identity, entry in entries.items():
+        path = entry.get('source_path', '')
+        if not isinstance(path, str) or not re.fullmatch(r'Drivers/[A-Za-z0-9_-]+', path) or path in paths:
+            errors.append(f'invalid or duplicate source path: {identity}')
+            continue
+        paths.add(path)
+        local_paths[identity] = path
     origin = inventory['parity_source']
     if trees['source_repository'] != origin['repository']:
         errors.append('source-tree repository mismatch')
@@ -160,11 +268,9 @@ def validate(root, inventory, trees, source, released, head, release):
             errors.append(f'source inventory mismatch: {identity}')
             continue
         entry, upstream = entries[identity], source[identity]
-        path = entry.get('source_path', '')
-        if not isinstance(path, str) or not re.fullmatch(r'Drivers/[A-Za-z0-9_-]+', path) or path in paths:
-            errors.append(f'invalid or duplicate source path: {identity}')
+        if identity not in local_paths:
             continue
-        paths.add(path)
+        path = local_paths[identity]
         if path != upstream['source_path']:
             errors.append(f'source path mismatch: {identity}')
         if entry.get('source_version', entry['version']) != upstream['version']:
@@ -190,6 +296,9 @@ def validate(root, inventory, trees, source, released, head, release):
         if manifest.get('id') != identity or manifest.get('version') != entry['version'] or manifest.get('status') != 'experimental-unpublished' or actual != entry.get('source_tree_sha'):
             errors.append('original driver custody mismatch: ' + identity)
         rows.append({'id':identity,'path':path,'local_tree':actual,'state':'original-experimental','upstream_tree':None})
+    custody_rows, custody_errors = validate_custody(root, custody, paths, set(entries) | set(source) | set(original))
+    errors.extend(custody_errors)
+    paths.update(row['path'] for row in custody_rows)
     for path in (root / 'Drivers').iterdir():
         if (path.is_dir() or path.is_symlink()) and 'Drivers/' + path.name not in paths:
             errors.append('untracked local source directory: ' + path.name)
@@ -197,7 +306,7 @@ def validate(root, inventory, trees, source, released, head, release):
             'release_index_commit': release, 'recorded_source_commit': trees['source_master_sha'],
             'released_count': len(released), 'source_count': len(source), 'original_count': len(original),
             'files_scope': 'actual driver directory bytes and modes; SDK/build/runtime excluded',
-            'drivers': rows, 'errors': errors}
+            'drivers': rows, 'local_sources': custody_rows, 'errors': errors}
 
 
 def main():
@@ -205,27 +314,31 @@ def main():
     parser.add_argument('--reader', type=Path, help='Optional read-only local Reader Git checkout')
     parser.add_argument('--source-ref', default='master')
     parser.add_argument('--release-ref', help='Defaults to recorded release-index branch')
+    parser.add_argument('--historical-inventory', action='store_true',
+                        help='Diagnose with the original Reader inventory')
     parser.add_argument('--output', type=Path, help='Optional provenance/drift JSON report')
     args = parser.parse_args()
-    inventory = json.loads((ROOT / 'manifest/released-drivers.json').read_text())
-    trees = json.loads((ROOT / 'manifest/source-trees.json').read_text())
-    origin = inventory['parity_source']
-    try:
-        head, release, source, released = snapshot(Source(origin['repository'], args.reader),
-            args.source_ref, args.release_ref or origin['branch'], origin['path'])
-        report = validate(ROOT, inventory, trees, source, released, head, release)
-    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
-        print(f'driver parity failed: {exc}', file=sys.stderr)
-        return 1
-    if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(report, indent=2) + '\n')
-    if report['errors']:
-        print('\n'.join(report['errors']), file=sys.stderr)
-        return 1
-    print(f"driver parity OK: {report['released_count']} released, {report['source_count']} actual source trees; "
-          f"master {head}, release-index {release}")
-    return 0
+    from reader_profile import prepare, READER
+    with tempfile.TemporaryDirectory() as temp:
+        profile = Path(temp) / 'reader'
+        receipt = prepare(profile)
+        result = Path(temp) / 'profile.json'
+        command = [sys.executable, str(profile / 'scripts/check_parity.py'),
+                   '--source-ref', args.source_ref, '--output', str(result)]
+        if args.historical_inventory:
+            command.append('--historical-inventory')
+        if args.reader:
+            command.extend(['--reader', str(args.reader)])
+        if args.release_ref:
+            command.extend(['--release-ref', args.release_ref])
+        completed = subprocess.run(command)
+        if args.output and result.exists():
+            report = json.loads(result.read_text())
+            report['native_profile'] = receipt
+            report['reader_profile_base'] = READER
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(report, indent=2) + '\n')
+        return completed.returncode
 
 
 if __name__ == '__main__':

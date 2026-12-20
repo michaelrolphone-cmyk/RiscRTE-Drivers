@@ -1,0 +1,92 @@
+name: Integrated driver profiles
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  peripherals:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify merged heads and exercise native BLE regressions
+        run: |
+          python3 test/test_driver_profiles.py
+          bash test/run_ble_selection_test.sh
+          SANITIZE=1 bash test/run_ble_selection_test.sh
+      - name: Compose peripheral sources and install the pinned S3 compiler
+        run: |
+          python3 scripts/compose_driver_profile.py peripherals "$RUNNER_TEMP/peripherals"
+          python3 -m pip install cryptography==50.0.0 platformio==6.1.19
+          pio pkg install --global --tool 'espressif/toolchain-xtensa-esp32s3@8.4.0+2021r2-patch5'
+          echo "$HOME/.platformio/packages/toolchain-xtensa-esp32s3/bin" >> "$GITHUB_PATH"
+      - name: Test and build BLE, temporal IQ and X4
+        run: |
+          cd "$RUNNER_TEMP/peripherals"
+          bash "$GITHUB_WORKSPACE/test/run_peripherals_profile.sh"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peripheral-candidates
+          path: ${{ runner.temp }}/peripherals/dist/
+          if-no-files-found: error
+
+  badge-points:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compose Badge and select the ordinary serial consumer inputs
+        id: inputs
+        run: |
+          python3 scripts/compose_driver_profile.py badge-points "$RUNNER_TEMP/badge"
+          python3 - "$RUNNER_TEMP/badge/test/drivers/cdc_ordinary_consumer_inputs.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          print("sparse<<END")
+          for name in json.load(open(sys.argv[1]))["files"]:
+              print("/" + name)
+          print("END")
+          PY
+      - uses: actions/checkout@v4
+        with:
+          repository: michaelrolphone-cmyk/RiscRTE
+          ref: 13eca114cb58469cf6004fafc3da84fbd9d29beb
+          path: .ci/runtime
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: michaelrolphone-cmyk/T5S3-Reader
+          ref: 9c8783d6f20659a514bfaeb3847a77c7213dc4f6
+          path: .ci/reader
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ steps.inputs.outputs.sparse }}
+      - run: bash scripts/install_native_driver_toolchain.sh
+      - name: Exercise Badge selection, leases, power and serial consumers
+        run: |
+          cd "$RUNNER_TEMP/badge"
+          bash "$GITHUB_WORKSPACE/test/run_badge_points_profile.sh" "$GITHUB_WORKSPACE/.ci/runtime" "$GITHUB_WORKSPACE/.ci/reader"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: badge-points-candidates
+          path: |
+            ${{ runner.temp }}/badge/dist/panel-lease
+            ${{ runner.temp }}/badge/dist/pca9535-gpio
+            ${{ runner.temp }}/badge/dist/*-current
+            ${{ runner.temp }}/badge/dist/usb-cdc-acm-ordinary-candidate
+          if-no-files-found: error

@@ -1,0 +1,96 @@
+{
+  "repository": "michaelrolphone-cmyk/T5S3-Reader",
+  "commit": "9c8783d6f20659a514bfaeb3847a77c7213dc4f6",
+  "files": [
+    {
+      "path": "platform_clock_v1_test.c",
+      "upstream_path": "test/drivers/platform_clock_v1_test.c",
+      "sha256": "a766e62ffee774ef5281d48567bb284e726360a5dd5cd23b8c6c844e8c08d4b7"
+    },
+    {
+      "path": "board_power_t5s3_v2_test.c",
+      "upstream_path": "test/drivers/board_power_t5s3_v2_test.c",
+      "sha256": "7582856157e781c50820bebae89b4104cdece163d28f189d27db49ff54a5c563"
+    },
+    {
+      "path": "board_power_snapshot_test.c",
+      "upstream_path": "test/drivers/board_power_snapshot_test.c",
+      "sha256": "d41360eda4ef025abe93f4c859322f5c30c72dc3e6c25274c55a8142449b0f31"
+    },
+    {
+      "path": "board_power_charge_profile_test.c",
+      "upstream_path": "test/drivers/board_power_charge_profile_test.c",
+      "sha256": "4b355cc5a1ee6934d0387b999f1d3be4ebc9b43e62b9a4e9c9d2e406c7c798cf"
+    },
+    {
+      "path": "board_power_shutdown_test.c",
+      "upstream_path": "test/drivers/board_power_shutdown_test.c",
+      "sha256": "cdc08e0e4ed922f9f1f43d581976e814b43accb691b84c3875c09b8f04446b2d"
+    },
+    {
+      "path": "usb_cdc_v2_test.c",
+      "upstream_path": "test/drivers/usb_cdc_v2_test.c",
+      "sha256": "8498d589f578a44fcc9ed8ecefe656808a9231d06f7891f5b049c7f68554b142"
+    },
+    {
+      "path": "usb_cdc_v2_descriptors_test.c",
+      "upstream_path": "test/drivers/usb_cdc_v2_descriptors_test.c",
+      "sha256": "ed642570b58e4b42a5cc404b100a419ad3a548f9c206f4a5f9390a8cd4af147d"
+    },
+    {
+      "path": "usb_stlink_vcp_test.c",
+      "upstream_path": "test/drivers/usb_stlink_vcp_test.c",
+      "sha256": "de1392aba0084068a3a6f5389311d1a2be7c74a8f548019d24230afc425cdaf1"
+    },
+    {
+      "path": "usb_ch34x_v2_test.c",
+      "upstream_path": "test/drivers/usb_ch34x_v2_test.c",
+      "sha256": "7d6b8dcc4e631525d97d3bfeab276a9bf911d0ccca73034aadad4d7ca13055aa"
+    },
+    {
+      "path": "usb_cp210x_v2_test.c",
+      "upstream_path": "test/drivers/usb_cp210x_v2_test.c",
+      "sha256": "e292232f02f25eca88113425c30dcc7773560327722ed73e003ce82ad7deeec7"
+    },
+    {
+      "path": "usb_host_v2_test.c",
+      "upstream_path": "test/drivers/usb_host_v2_test.c",
+      "sha256": "a8170fc98e825a2120aefe62c6b99e8ea4535a27edbf6384775a65cdcad9e883"
+    },
+    {
+      "path": "usb_host_checked_release_test.c",
+      "upstream_path": "test/drivers/usb_host_checked_release_test.c",
+      "sha256": "aa61f1741de229ce35d21a8ec571e59b8daa3808432915844cb301a351e03860"
+    },
+    {
+      "path": "usb_host_control_claim_test.c",
+      "upstream_path": "test/drivers/usb_host_control_claim_test.c",
+      "sha256": "98d1d075299c40011599e79640b62ae1fecc1a506a52adff010d108573e388dc"
+    },
+    {
+      "path": "usb_host_control_scope_test.c",
+      "upstream_path": "test/drivers/usb_host_control_scope_test.c",
+      "sha256": "514f6ccf3fce1b22054405d36dcdd5842d03dff8b92664c83f552410152d9a93"
+    },
+    {
+      "path": "usb_host_snapshot_test.c",
+      "upstream_path": "test/drivers/usb_host_snapshot_test.c",
+      "sha256": "991f817884fef656f39ebce6c02672001485511cd4231ff8925f57b8fc022079"
+    },
+    {
+      "path": "usb_host_class_integration_test.c",
+      "upstream_path": "test/drivers/usb_host_class_integration_test.c",
+      "sha256": "064ee2e8eac1e3dd7a11eee77523be2c0cad6824dee06e21fda1193057cc4f0d"
+    },
+    {
+      "path": "usb_class_inventory_integration_test.c",
+      "upstream_path": "test/drivers/usb_class_inventory_integration_test.c",
+      "sha256": "b5ba086d931ccfada0a8b299acb86f4eceb2ed6415526008d9880450e307b115"
+    },
+    {
+      "path": "display_epd_video_test.c",
+      "upstream_path": "test/drivers/display_epd_video_test.c",
+      "sha256": "2a9e4c81ee9766917a4b6569523980ce934b90a56fe06d98d77db81461ea295c"
+    }
+  ]
+}

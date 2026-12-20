@@ -1,0 +1,197 @@
+name: Badge prototype cohort
+on:
+  pull_request:
+    paths:
+      - 'boards/waveshare-esp32-s3-touch-amoled-1.75c/prototype/**'
+      - 'scripts/*badge*'
+      - 'tests/*badge*'
+      - 'test/*badge*'
+      - 'Drivers/axp2101_*/**'
+      - 'Drivers/power_key_navigation/**'
+      - 'Drivers/gpio_key_sleep/**'
+      - 'Drivers/cst9217_touch/**'
+      - 'scripts/hybrid_evidence_gate.py'
+      - 'scripts/recover_badge_ci_sources.py'
+      - 'scripts/badge_source_pack.py'
+      - 'docs/badge-source-recovery/**'
+      - 'tests/test_badge_source_pack.py'
+      - 'tests/test_badge_recovery_identity.py'
+      - 'scripts/test_gpio_key_sleep.py'
+      - 'scripts/cst9217_sdk.py'
+      - 'tests/test_gpio_key_sleep.c'
+      - 'scripts/springboard_evidence_gate.py'
+      - 'scripts/settings_evidence_gate.py'
+      - 'scripts/wifi_gap_evidence_gate.py'
+      - 'scripts/picker_evidence_gate.py'
+      - 'test/test_picker_evidence_gate.py'
+      - 'test/test_wifi_gap_evidence_gate.py'
+      - 'scripts/wifi_geometry_profile.py'
+      - 'scripts/private_storage_profile.py'
+      - 'scripts/timecard_evidence_gate.py'
+      - 'test/test_timecard*'
+      - 'tests/test_timecard*'
+      - 'tests/badge_hybrid_execution.cpp'
+      - 'tests/badge_hybrid_alarm_execution.inc'
+      - 'tests/badge_settings*'
+      - 'tests/badge_wifi*'
+      - 'test/test_settings_evidence_gate.py'
+      - 'test/drivers/cst9217*'
+      - 'test/run_cst9217_touch_test.sh'
+      - 'Drivers/qmi8658_accel/**'
+      - '.github/workflows/badge-prototype.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prototype:
+    name: Prototype (${{ matrix.profile }})
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - profile: historical-minimal
+            flags: ''
+            recovery_flags: ''
+          - profile: selected-full
+            flags: '--foreground-idle --include-files --native-daily --native-alarms --native-alarm-geometry --quick-actions --native-wifi-geometry --include-timecard'
+            recovery_flags: '--include-timecard'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container: espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      CMAKE_BUILD_PARALLEL_LEVEL: '1'
+      IDF_COMPONENT_MANAGER: '0'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Recover exact selected source cohorts
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/badge-prototype"
+          echo "BADGE_PROTOTYPE_ROOT=$root" >> "$GITHUB_ENV"
+          git init --quiet "$root/drivers"
+          git -C "$root/drivers" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git -C "$root/drivers" fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          git -C "$root/drivers" checkout --quiet --detach FETCH_HEAD
+          python "$root/drivers/tests/test_badge_source_pack.py"
+          python "$root/drivers/tests/test_badge_recovery_identity.py"
+          python "$root/drivers/scripts/recover_badge_ci_sources.py" --workspace "$root" ${{ matrix.recovery_flags }}
+      - name: Build, admit, execute, replay and seal matching cohort
+        run: |
+          set -euo pipefail
+          source "$IDF_PATH/export.sh" >/dev/null
+          python "$BADGE_PROTOTYPE_ROOT/drivers/tests/test_badge_native_profiles.py"
+          python "$BADGE_PROTOTYPE_ROOT/drivers/scripts/run_badge_prototype_ci.py" \
+            --workspace "$BADGE_PROTOTYPE_ROOT" --idf "$IDF_PATH" \
+            --cc "$(command -v xtensa-esp32s3-elf-gcc)" \
+            --output "$BADGE_PROTOTYPE_ROOT/prototype-evidence" ${{ matrix.flags }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: badge-prototype-${{ matrix.profile }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/source-recovery.json
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/*.log
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/*.json
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/*.zip
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/*-rasters/
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/admission-*/
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/packaged-geometry-*/
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/software-evidence/
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/native/build-proof.json
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/native/build/qualification/
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/target/build.json
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/timecard-*/**/receipt.json
+            ${{ env.BADGE_PROTOTYPE_ROOT }}/prototype-evidence/timecard-*/**/results.json
+          if-no-files-found: error
+          retention-days: 30
+
+  waterfall-admission:
+    name: Waterfall first-install admission (not an update)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    container: espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      CMAKE_BUILD_PARALLEL_LEVEL: '1'
+      IDF_COMPONENT_MANAGER: '0'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Recover pinned Badge Runtime and reproduce canonical Waterfall ELF
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/badge-waterfall"
+          mkdir -p "$root"
+          echo "BADGE_WATERFALL_ROOT=$root" >> "$GITHUB_ENV"
+          fetch_exact() {
+            local directory="$1" repository="$2" pin="$3"
+            git init --quiet "$directory"
+            git -C "$directory" remote add origin "https://github.com/$repository.git"
+            git -C "$directory" fetch --no-tags --depth=1 origin "$pin"
+            git -C "$directory" checkout --quiet --detach FETCH_HEAD
+            test "$(git -C "$directory" rev-parse HEAD)" = "$pin"
+          }
+          fetch_exact "$root/drivers" "$GITHUB_REPOSITORY" "$SOURCE_SHA"
+          python "$root/drivers/scripts/recover_badge_ci_sources.py" --workspace "$root"
+          owner='michaelrolphone-cmyk'
+          fetch_exact "$root/shared-utils" "$owner/RiscRTE-Utilities" cdd41254871efe21222c95fbdef70e8e609dea64
+          fetch_exact "$root/runtime-contract" "$owner/RiscRTE" e5ee871ea647a6718651a983d76985f67d10db75
+          fetch_exact "$root/shared-system" "$owner/RiscRTE-System-Apps" 96742a20af660808cae6cd3a36eadd12a83a460f
+          # Keep the canonical app-header checkout independent of the Badge provider.
+          fetch_exact "$root/canonical-canvas" "$owner/RiscRTE-System-Apps" 710b200021b983ea55eb86a6fbddbbf5ce10a984
+          fetch_exact "$root/shared-canvas" "$owner/RiscRTE-System-Apps" 9bcf0ac8c674da147c369d6eecc9b8d7f383b5bd
+          fetch_exact "$root/shared-runtime" "$owner/RiscRTE" 712ecc3f894dba99d9c9638941778a82f5856b97
+          fetch_exact "$root/shared-watch" "$owner/RiscRTE-Watch" 6e82fdcaec0b73ed700d2104cfb4d94f011c19d4
+          curl --fail --location --retry 3 -o "$root/compiler.tar.xz" https://github.com/espressif/crosstool-NG/releases/download/esp-15.2.0_20251204/xtensa-esp-elf-15.2.0_20251204-x86_64-linux-gnu.tar.xz
+          (cd "$root"; echo '3d50f5cd5f173acfd524e07c1cd69bc99585731a415ca2e5bce879997fe602b8  compiler.tar.xz' | sha256sum -c -; tar -xf compiler.tar.xz)
+          python "$root/shared-utils/scripts/build_shared_sdr.py" --system "$root/shared-system" \
+            --canvas-system "$root/canonical-canvas" --runtime "$root/shared-runtime" --runtime-contract "$root/runtime-contract" --watch "$root/shared-watch" \
+            --compiler "$root/xtensa-esp-elf/bin/xtensa-esp32s3-elf-gcc" --output "$root/canonical"
+      - name: Check store delta and actual linked Runtime admission
+        run: |
+          set -euo pipefail
+          source "$IDF_PATH/export.sh" >/dev/null
+          root="$BADGE_WATERFALL_ROOT"
+          python "$root/drivers/scripts/run_badge_waterfall_admission.py" --workspace "$root" \
+            --idf "$IDF_PATH" --cc "$(command -v xtensa-esp32s3-elf-gcc)" \
+            --shared "$root/canonical" --canvas-system "$root/shared-canvas" --runtime-contract "$root/runtime-contract" --output "$root/evidence" --qualify-native-contract
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: badge-waterfall-admission-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            ${{ env.BADGE_WATERFALL_ROOT }}/canonical/build.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/waterfall-store-admission.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/stock/build.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/target/build.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/target/catalog.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/admission-*/admission.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/spiffs-readback/readback.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/spiffs-readback/readback.log
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/spiffs-extraction/extraction.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/overlay-fixture/overlay.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/waterfall-sector-fixture.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/overlay-fixture/fixture-only
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/launcher-*.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/waterfall-launcher-summary.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/waterfall-native-contract.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/native-waterfall/build-proof.json
+            ${{ env.BADGE_WATERFALL_ROOT }}/evidence/native-waterfall/*proof.log
+          if-no-files-found: warn
+          retention-days: 30
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: badge-waterfall-offline-inputs-not-an-installer-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ env.BADGE_WATERFALL_ROOT }}/evidence/trial-inputs/
+          if-no-files-found: error
+          retention-days: 14

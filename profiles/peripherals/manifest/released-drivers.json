@@ -1,0 +1,203 @@
+{
+  "schema": 1,
+  "parity_source": {
+    "repository": "michaelrolphone-cmyk/T5S3-Reader",
+    "branch": "release-index",
+    "path": "release-index.json",
+    "source_master_sha": "fa517fea3a882505f10bb432c0c08864b73516c8"
+  },
+  "drivers": [
+    {
+      "id": "board-power-t5s3-v2",
+      "version": "0.1.6",
+      "source_path": "Drivers/bq25896",
+      "migrated": false
+    },
+    {
+      "id": "display-epd-video",
+      "version": "0.1.3",
+      "source_path": "Drivers/display_epd_video",
+      "migrated": true
+    },
+    {
+      "id": "gt911-touch",
+      "version": "0.1.1",
+      "source_path": "Drivers/gt911_touch",
+      "migrated": true
+    },
+    {
+      "id": "i2c-esp32s3-v2",
+      "version": "0.1.6",
+      "source_path": "Drivers/i2c_esp32s3_v2",
+      "migrated": true
+    },
+    {
+      "id": "platform-clock-v1",
+      "version": "0.1.0",
+      "source_path": "Drivers/platform_clock_v1",
+      "migrated": true
+    },
+    {
+      "id": "program-msp",
+      "version": "0.1.0",
+      "source_path": "Drivers/program_msp",
+      "migrated": true
+    },
+    {
+      "id": "t5s3-usb-power-profile",
+      "version": "0.1.1",
+      "source_path": "Drivers/t5s3_usb_power_profile",
+      "migrated": false
+    },
+    {
+      "id": "usb-cdc-acm-v2",
+      "version": "0.1.0",
+      "source_path": "Drivers/usb_cdc_v2",
+      "migrated": true
+    },
+    {
+      "id": "usb-ch34x-v2",
+      "version": "0.1.0",
+      "source_path": "Drivers/usb_ch34x_v2",
+      "migrated": true
+    },
+    {
+      "id": "usb-controller-esp32s3",
+      "version": "0.1.19",
+      "source_path": "Drivers/usb_controller_esp32s3",
+      "migrated": false
+    },
+    {
+      "id": "usb-cp210x-v2",
+      "version": "0.1.0",
+      "source_path": "Drivers/usb_cp210x_v2",
+      "migrated": true
+    },
+    {
+      "id": "usb-ftdi",
+      "version": "0.1.0",
+      "source_path": "Drivers/usb_ftdi",
+      "migrated": true
+    },
+    {
+      "id": "usb-hid",
+      "version": "0.1.2",
+      "source_path": "Drivers/usb_hid",
+      "migrated": true
+    },
+    {
+      "id": "usb-hid-gamepad",
+      "version": "0.1.4",
+      "source_path": "Drivers/usb_hid_gamepad",
+      "migrated": true
+    },
+    {
+      "id": "usb-hid-keyboard",
+      "version": "0.1.1",
+      "source_path": "Drivers/usb_hid_keyboard",
+      "migrated": true
+    },
+    {
+      "id": "usb-hid-text-input",
+      "version": "0.1.0",
+      "source_path": "Drivers/usb_hid_text_input",
+      "migrated": true
+    },
+    {
+      "id": "usb-host-v2",
+      "version": "0.1.3",
+      "source_path": "Drivers/usb_host_v2",
+      "migrated": true
+    },
+    {
+      "id": "usb-mass-storage",
+      "version": "0.1.1",
+      "source_path": "Drivers/usb_mass_storage",
+      "migrated": true
+    },
+    {
+      "id": "usb-msp",
+      "version": "0.1.1",
+      "source_path": "Drivers/usb_msp",
+      "migrated": true
+    },
+    {
+      "id": "usb-stlink",
+      "version": "0.1.0",
+      "source_path": "Drivers/usb_stlink",
+      "migrated": true
+    },
+    {
+      "id": "usb-ui-navigation",
+      "version": "0.1.2",
+      "source_path": "Drivers/usb_ui_navigation",
+      "migrated": true
+    },
+    {
+      "id": "usb-xinput-gamepad",
+      "version": "0.1.3",
+      "source_path": "Drivers/usb_xinput_gamepad",
+      "migrated": true
+    }
+  ],
+  "source_only_drivers": [
+    {
+      "id": "gps-nmea",
+      "version": "1.0.0",
+      "driver_abi": 1,
+      "source_path": "Drivers/gps_nmea",
+      "migrated": true
+    },
+    {
+      "id": "usb-cdc-acm",
+      "version": "0.1.0",
+      "driver_abi": 1,
+      "source_path": "Drivers/usb_cdc",
+      "migrated": true
+    }
+  ],
+  "original_drivers": [
+    {
+      "id": "s3-radio-iq-v1",
+      "version": "0.3.0",
+      "source_path": "Drivers/s3_radio_iq_v1",
+      "source_tree_sha": "0c5116d2d2817f133aa40b22f7af701796afc952"
+    },
+    {
+      "id": "ble-hid",
+      "version": "0.1.4",
+      "source_path": "Drivers/ble_hid",
+      "source_tree_sha": "e29671937bbc7c8d947d027514640c46facf05c8"
+    },
+    {
+      "id": "ble-sensors",
+      "version": "0.1.0",
+      "source_path": "Drivers/ble_sensors",
+      "source_tree_sha": "a190629bc6beada053596d8950716e9a15a08b10"
+    },
+    {
+      "id": "ble-telemetry",
+      "version": "0.1.0",
+      "source_path": "Drivers/ble_telemetry",
+      "source_tree_sha": "4897f2c8e0ea5880c8323ec77199dfeee8473525"
+    },
+    {
+      "id": "telemetry-battery",
+      "version": "0.1.0",
+      "source_path": "Drivers/telemetry_battery",
+      "source_tree_sha": "a451ee283ff55a9dbe83fd93538853d6d54d5812"
+    },
+    {
+      "id": "ble-serial",
+      "version": "0.1.0",
+      "source_path": "Drivers/ble_serial",
+      "source_tree_sha": "96ea97fc6124e2bdd764e29f6b855ccc4fcafec5"
+    },
+    {
+      "id": "ble-session-setup",
+      "version": "0.1.2",
+      "source_path": "Drivers/ble_session_setup",
+      "source_tree_sha": "1c445b17396a6363affb2943c238c32cf241d244"
+    }
+  ]
+}

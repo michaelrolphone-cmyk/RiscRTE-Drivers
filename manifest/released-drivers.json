@@ -159,21 +159,21 @@
   "original_drivers": [
     {
       "id": "s3-radio-iq-v1",
-      "version": "0.3.0",
+      "version": "0.2.0",
       "source_path": "Drivers/s3_radio_iq_v1",
-      "source_tree_sha": "0c5116d2d2817f133aa40b22f7af701796afc952"
+      "source_tree_sha": "2c0106864664051f3f77275e590d13bab44aff0e"
     },
     {
       "id": "ble-hid",
-      "version": "0.1.4",
+      "version": "0.1.2",
       "source_path": "Drivers/ble_hid",
-      "source_tree_sha": "e29671937bbc7c8d947d027514640c46facf05c8"
+      "source_tree_sha": "26a778b39286cde051d373c8f62284a4408f13a1"
     },
     {
       "id": "ble-sensors",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "source_path": "Drivers/ble_sensors",
-      "source_tree_sha": "a190629bc6beada053596d8950716e9a15a08b10"
+      "source_tree_sha": "62b13153c7764f6ae49b077f870160a0976a0ce3"
     },
     {
       "id": "ble-telemetry",
@@ -188,16 +188,10 @@
       "source_tree_sha": "a451ee283ff55a9dbe83fd93538853d6d54d5812"
     },
     {
-      "id": "ble-serial",
+      "id": "cst9217-touch",
       "version": "0.1.0",
-      "source_path": "Drivers/ble_serial",
-      "source_tree_sha": "96ea97fc6124e2bdd764e29f6b855ccc4fcafec5"
-    },
-    {
-      "id": "ble-session-setup",
-      "version": "0.1.2",
-      "source_path": "Drivers/ble_session_setup",
-      "source_tree_sha": "1c445b17396a6363affb2943c238c32cf241d244"
+      "source_path": "Drivers/cst9217_touch",
+      "source_tree_sha": "faf5ab8b6aee6bcc7ccb028bde881f5f5be3e9cf"
     }
   ]
 }
