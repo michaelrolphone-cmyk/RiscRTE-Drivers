@@ -138,9 +138,15 @@ The current portable builder validates exact package manifests, ELF32 Xtensa
 architecture, sole entry-point export, allowed imports, and records input hashes
 and compiler invocations. The physical EPD build uses its complete pinned Reader
 producer and verifies the local source and ABI header bytes before invoking the
-existing full engine/loader/import checks:
+existing full engine/loader/import checks. Use the pinned Reader
+`scripts/install_x4_provider_toolchain.sh` archive (ESP 14.2.0_20260121)
+with PlatformIO 6.1.19 and pyelftools 0.32. Set `X4_ELF_TOOLCHAIN` to its
+absolute bin directory, as the installer does for subsequent CI steps.
+The generic native build continues to use GCC 15.
 
 ```sh
+export NATIVE_DRIVER_CC="${X4_ELF_TOOLCHAIN:?}/xtensa-esp32s3-elf-gcc"
+export RISCRTE_X4_LINK_PROFILE=esp14-no-relax
 python scripts/build_current_epd.py --producer /path/to/pinned-full-reader
 ```
 

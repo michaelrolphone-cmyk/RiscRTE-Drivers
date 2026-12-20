@@ -9,6 +9,7 @@ producer's complete target build and preserve its loader/import audit receipts.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -22,6 +23,18 @@ PACKAGE = "Drivers/display_epd_video"
 HEADERS = ("RiscDisplayOutputV1.h", "RiscProviderV2.h", "RiscStreamProviderV1.h", "RiscDisplayPowerV1.h",
            "RiscPlatformClockV1.h", "RiscCpuWorkerV2.h", "RiscCpuCacheV2.h",
            "RiscCpuDmaV3.h", "T5DisplayProviderV1.h", "T5VideoApi.h")
+
+
+def check_toolchain():
+    """Do not accidentally link the physical engines with the generic compiler."""
+    cc = Path(os.environ.get("NATIVE_DRIVER_CC", ""))
+    if not cc.is_absolute() or cc.name != "xtensa-esp32s3-elf-gcc":
+        raise ValueError("Set NATIVE_DRIVER_CC to the absolute Reader ESP32-S3 GCC path")
+    for frontend in (cc, cc.with_name("xtensa-esp32s3-elf-g++")):
+        version = subprocess.check_output([str(frontend), "-dumpfullversion"], text=True).strip()
+        if version != "14.2.0":
+            raise ValueError(f"EPD requires the Reader 14.2.0 toolchain, got {frontend.name} {version}")
+    return version
 
 
 def build(producer, output):
@@ -47,6 +60,7 @@ def build(producer, output):
         if local.read_bytes() != upstream:
             raise ValueError("EPD source-bound ABI header differs: " + name)
         sdk[str(local.relative_to(ROOT))] = hashlib.sha256(upstream).hexdigest()
+    version = check_toolchain()
     subprocess.run([sys.executable, str(producer / "scripts/build_display_epd_video.py")],
                    cwd=producer, check=True)
     built = producer / "dist/experimental/display-epd-video"
@@ -62,7 +76,7 @@ def build(producer, output):
     (output / "current-source.json").write_text(json.dumps({
         "schema": 1, "mode": "current-source", "source_tree": tree,
         "producer_repository": "michaelrolphone-cmyk/T5S3-Reader", "producer_commit": PRODUCER,
-        "sdk_inputs": sdk, "complete_physical_closure": True,
+        "sdk_inputs": sdk, "complete_physical_closure": True, "gcc_version": version,
         "historical_release_replaced": False, "hardware_qualified": False,
         "sha256": manifest["sha256"], "size_bytes": manifest["size_bytes"],
     }, indent=2) + "\n")

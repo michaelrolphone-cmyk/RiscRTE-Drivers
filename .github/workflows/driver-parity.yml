@@ -371,12 +371,16 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
-      - run: python -m pip install platformio==6.1.19
-      - run: bash scripts/install_native_driver_toolchain.sh
+      - run: python -m pip install platformio==6.1.19 pyelftools==0.32
+      # Use the same digest-verified GCC 14 toolchain as the pinned Reader
+      # t5-external-packages job. The generic GCC 15 linker aborts on EPD.
+      - run: bash .source/current-epd/scripts/install_x4_provider_toolchain.sh
       - name: Build the full EPD engines and verify exact local source and ABI binding
         env:
-          NATIVE_DRIVER_CC: xtensa-esp32s3-elf-gcc
-        run: python scripts/build_current_epd.py --producer .source/current-epd
+          RISCRTE_X4_LINK_PROFILE: esp14-no-relax
+        run: |
+          export NATIVE_DRIVER_CC="${X4_ELF_TOOLCHAIN:?}/xtensa-esp32s3-elf-gcc"
+          python scripts/build_current_epd.py --producer .source/current-epd
       - uses: actions/upload-artifact@v4
         with:
           name: current-physical-epd-source
